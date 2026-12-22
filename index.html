@@ -590,6 +590,75 @@
   .meta-rewards .rw.win { border-color: rgba(255,217,77,.7); background: rgba(255,217,77,.16); }
   .meta-group-title { margin: 18px 2px 8px; font-size: 16px; font-weight: 900; color: #ffe9b0; }
   .meta-list { display: grid; gap: 9px; }
+  /* 小圖格子 + 分類篩選 + 詳情彈窗 */
+  .meta-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 9px 0 2px; }
+  .meta-tab {
+    min-height: 40px; padding: 7px 4px; border-radius: 999px;
+    background: rgba(255,255,255,.06); border: 2px solid rgba(255,255,255,.18);
+    color: #b9d6c8; font-size: 14px; font-weight: 900; white-space: nowrap;
+  }
+  .meta-tab .n { font-size: 11px; font-weight: 800; opacity: .75; margin-left: 3px; }
+  .meta-tab.on { background: linear-gradient(180deg, #ffb03a, #f07d1a); border-color: #ffd94d; color: #fff; box-shadow: 0 3px 0 #b3541e; }
+  .meta-tab:active { transform: scale(.97); }
+  .meta-tab:focus-visible, .meta-tile:focus-visible, .meta-close:focus-visible { outline: 3px solid #ffd94d; outline-offset: 2px; }
+  .meta-legend { margin: 7px 2px 0; font-size: 11px; font-weight: 700; color: #8fb3a2; line-height: 1.5; }
+  .meta-panel .status-line:empty { display: none; }
+  .meta-legend .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #ffd94d; border: 1.5px solid #102836; vertical-align: -1px; margin-right: 3px; }
+  .meta-legend .frame { display: inline-block; width: 11px; height: 11px; border-radius: 4px; border: 2.5px solid #ffd94d; vertical-align: -2px; margin: 0 3px 0 8px; }
+  .meta-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; margin-top: 9px; }
+  .meta-tile {
+    --accent: #ffd94d;
+    position: relative; display: grid; justify-items: center; align-content: start; gap: 2px;
+    min-height: 82px; padding: 8px 2px 6px; border-radius: 14px; text-align: center; min-width: 0;
+    background: rgba(255,255,255,.05); border: 2px solid rgba(255,255,255,.14); color: #d9ece1;
+    transition: border-color .15s ease, background .15s ease, transform .08s ease;
+  }
+  .meta-tile:active { transform: scale(.95); }
+  .meta-tile .m-icon {
+    width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
+    color: var(--accent); background: color-mix(in srgb, var(--accent) 17%, transparent);
+    border: 1.5px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  }
+  .meta-tile .m-icon svg { width: 20px; height: 20px; fill: currentColor; }
+  .meta-tile .m-name { font-size: 12px; font-weight: 900; color: #fff; line-height: 1.25; overflow-wrap: anywhere; }
+  .meta-tile .m-lv { font-size: 11px; font-weight: 900; color: var(--accent); line-height: 1.3; white-space: nowrap; }
+  .meta-tile .m-dot {
+    position: absolute; top: -5px; right: -5px; width: 14px; height: 14px; border-radius: 50%;
+    background: #ffd94d; border: 2px solid #102836; box-shadow: 0 0 0 2px rgba(255,217,77,.35);
+    animation: metaDotPulse 1.6s ease-in-out infinite;
+  }
+  @keyframes metaDotPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.22); } }
+  .meta-tile.equipped { border-color: var(--accent); border-width: 2.5px; background: color-mix(in srgb, var(--accent) 15%, rgba(16,40,54,.6)); box-shadow: 0 4px 12px rgba(0,0,0,.35); }
+  .meta-tile .m-equip {
+    position: absolute; top: -7px; left: -4px; padding: 0 6px; border-radius: 999px;
+    background: var(--accent); color: #102836; border: 1.5px solid #102836;
+    font-size: 9.5px; font-weight: 900; line-height: 1.5; white-space: nowrap;
+  }
+  .meta-tile.maxed { border-color: #ffd94d; background: linear-gradient(180deg, rgba(255,217,77,.18), rgba(255,255,255,.05)); }
+  .meta-tile.maxed .m-lv { color: #ffd94d; }
+  .meta-modal {
+    position: absolute; inset: 0; z-index: 40; display: none;
+    align-items: center; justify-content: center;
+    padding: 14px 12px calc(14px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    background: rgba(5,14,20,.68); backdrop-filter: blur(3px);
+  }
+  .meta-modal.open { display: flex; }
+  .meta-sheet {
+    width: 100%; max-width: 430px; max-height: 100%; overflow-y: auto;
+    background: linear-gradient(180deg, #1b4258, #102836);
+    border: 3px solid rgba(255,255,255,.2); border-radius: 20px; padding: 14px;
+    box-shadow: 0 24px 60px rgba(0,0,0,.6); text-align: left;
+    animation: pop .24s cubic-bezier(.2,1.4,.4,1);
+  }
+  .meta-sheet-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .meta-sheet-top .t { font-size: 13px; font-weight: 900; color: #ffe9b0; }
+  .meta-close {
+    flex: 0 0 auto; min-height: 40px; padding: 7px 16px; border-radius: 999px;
+    background: rgba(255,255,255,.08); border: 2px solid rgba(255,255,255,.35);
+    color: #e2f0e8; font-size: 14px; font-weight: 900;
+  }
+  .meta-close:active { transform: scale(.96); }
+  .meta-detail-note { min-height: 20px; margin-top: 9px; font-size: 12.5px; font-weight: 800; color: #8fe8ff; line-height: 1.55; overflow-wrap: anywhere; }
   .meta-card {
     --accent: #ffd94d;
     background: rgba(255,255,255,.055); border: 2px solid color-mix(in srgb, var(--accent) 48%, rgba(255,255,255,.14));
@@ -647,10 +716,16 @@
     .meta-panel { padding: 16px 12px; }
     .meta-rewards { grid-template-columns: repeat(5, minmax(0, 1fr)); }
     .meta-card { padding: 10px; }
+    .meta-grid { gap: 6px; }
+    .meta-tile { min-height: 78px; padding: 7px 1px 5px; }
+    .meta-tile .m-name { font-size: 11.5px; }
     .meta-upgrade-row { align-items: stretch; flex-direction: column; }
     .meta-upgrade-btn { width: 100%; }
     .save-actions { grid-template-columns: 1fr; }
     .player-row { gap: 7px; padding: 7px 9px; }
+  }
+  @container (max-width: 350px) {
+    .meta-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   }
 
   /* skill sheet: only own turret pauses, game continues behind */
@@ -704,7 +779,7 @@
     .reroll-btn { min-height: 46px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .panel, .skill-card, .skill-slot.new, .skill-detail.open { animation: none; }
+    .panel, .skill-card, .skill-slot.new, .skill-detail.open, .meta-sheet, .meta-tile .m-dot { animation: none; }
     .banner, .bar > div, .toast { transition: none; }
   }
 </style>
@@ -1335,6 +1410,25 @@
     else setStatus("還差 " + (3 - myEquip.length) + " 種，選滿 3 種才能開始或加入。", true);
   }
 
+  var metaFilter = "all"; // all | element | generic（強化頁分類篩選，記住上次選擇）
+  function metaTileHtml(id) {
+    var sk = skillById(id);
+    var lv = metaLvOf(metaSave.upgrades, id);
+    var cost = metaUpgradeCost(lv);
+    var canUp = cost !== null && metaSave.money >= cost;
+    var equipped = myEquip.indexOf(id) >= 0;
+    return '<button class="meta-tile' + (equipped ? " equipped" : "") + (lv >= META_MAX_LV ? " maxed" : "") +
+      '" type="button" data-meta-tile="' + id + '" style="--accent:' + sk.color + '"' +
+      ' aria-label="' + esc(sk.name) + "，局外 Lv." + lv + (equipped ? "，已裝備" : "") +
+      (lv >= META_MAX_LV ? "，已滿級" : canUp ? "，錢錢足夠可強化" : "，強化需錢錢 " + cost) +
+      "，點按查看詳情與強化" + '">' +
+      (equipped ? '<span class="m-equip" aria-hidden="true">裝備中</span>' : "") +
+      (canUp ? '<span class="m-dot" aria-hidden="true"></span>' : "") +
+      '<span class="m-icon" aria-hidden="true">' + ICONS[sk.icon] + "</span>" +
+      '<span class="m-name">' + esc(sk.name) + "</span>" +
+      '<span class="m-lv">Lv.' + lv + (lv >= META_MAX_LV ? " MAX" : "") + "</span>" +
+    "</button>";
+  }
   function metaCardHtml(id) {
     var sk = skillById(id), info = META_INFO[id];
     var lv = metaLvOf(metaSave.upgrades, id);
@@ -1407,22 +1501,39 @@
     el.hud.classList.remove("on");
     el.dragHint.classList.remove("on");
     el.skillSheet.classList.remove("open");
+    var oldModal = $("metaModal");
+    if (oldModal && oldModal.parentNode) oldModal.parentNode.removeChild(oldModal);
+    var detailId = "";
     var rewards = META_REWARDS.slice(1).map(function (amount, idx) {
       return '<div class="rw"><b>' + amount + "</b><span>第 " + (idx + 1) + " 波</span></div>";
     }).join("") + '<div class="rw win"><b>' + META_WIN_REWARD + "</b><span>通關</span></div>";
+    function idsForFilter() {
+      if (metaFilter === "element") return ELEMENT_IDS;
+      if (metaFilter === "generic") return META_GENERIC_IDS;
+      return META_GENERIC_IDS.concat(ELEMENT_IDS);
+    }
+    function tabsHtml() {
+      var defs = [["all", "全部", 17], ["element", "屬性", ELEMENT_IDS.length], ["generic", "通用", META_GENERIC_IDS.length]];
+      return defs.map(function (d) {
+        var on = metaFilter === d[0];
+        return '<button class="meta-tab' + (on ? " on" : "") + '" type="button" role="tab" data-meta-filter="' + d[0] +
+          '" aria-selected="' + (on ? "true" : "false") + '">' + d[1] + '<span class="n">' + d[2] + " 張</span></button>";
+      }).join("");
+    }
+    function gridHtml() { return idsForFilter().map(metaTileHtml).join(""); }
     openScreen(
       '<div class="panel meta-panel">' +
         "<h2>技能卡強化</h2>" +
-        '<p class="sub">17 張卡都能升到 Lv.15。每級提升該卡效果；Lv.4 / 8 / 12 解鎖特殊強化，Lv.15 再給該卡效果 +10%。任何卡升級都會增加普攻攻擊力，總加成不設上限。</p>' +
-        '<div class="meta-top">' + metaSummaryHtml() +
-          '<div class="meta-rewards" aria-label="每局錢錢獎勵">' + rewards + "</div>" +
-          '<div class="status-line" id="metaStatus">' + esc(note || "中途離開或失敗依到達波數結算；同一局只結算一次。") + "</div>" +
-          '<button class="ghost-btn" id="btnMetaBack" type="button" style="width:100%">返回首頁</button>' +
+        '<p class="sub">點小圖看詳情與強化。17 張卡都能升到 Lv.15，Lv.4 / 8 / 12 解鎖特殊強化，任何卡升級都增加普攻攻擊力。</p>' +
+        '<div class="meta-top"><div id="metaSummaryWrap">' + metaSummaryHtml() + "</div>" +
+          '<div class="meta-tabs" id="metaTabs" role="tablist" aria-label="技能卡分類篩選">' + tabsHtml() + "</div>" +
         "</div>" +
-        '<div class="meta-group-title">通用強化</div>' +
-        '<div class="meta-list">' + META_GENERIC_IDS.map(metaCardHtml).join("") + "</div>" +
-        '<div class="meta-group-title">屬性技能卡</div>' +
-        '<div class="meta-list">' + ELEMENT_IDS.map(metaCardHtml).join("") + "</div>" +
+        '<p class="meta-legend"><span class="dot" aria-hidden="true"></span>錢錢足夠可強化<span class="frame" aria-hidden="true"></span>已裝備的屬性卡</p>' +
+        '<div class="status-line" id="metaStatus">' + esc(note || "") + "</div>" +
+        '<div class="meta-grid" id="metaGrid">' + gridHtml() + "</div>" +
+        '<div class="meta-group-title">錢錢獎勵（依到達波數）</div>' +
+        '<div class="meta-rewards" aria-label="每局錢錢獎勵">' + rewards + "</div>" +
+        '<p class="meta-legend">中途離開或失敗依到達波數結算，通關 800；同一局只結算一次。</p>' +
         '<div class="save-box">' +
           "<h3>匯出 / 匯入存檔碼</h3>" +
           "<p>存檔碼包含錢錢、17 張卡強化等級與目前裝備的 3 種屬性卡。換手機或清瀏覽器資料前，先匯出保存；匯入會覆蓋目前的錢錢、強化與裝備。</p>" +
@@ -1434,33 +1545,102 @@
           "</div>" +
           '<div class="status-line" id="saveStatus"></div>' +
         "</div>" +
-        '<div class="stack"><button class="big-btn" id="btnMetaBack2" type="button">返回首頁</button></div>' +
-        '<div class="version-line" style="text-align:center">v2026-12-22.6 · 局外技能卡強化</div>' +
+        '<div class="stack"><button class="big-btn" id="btnMetaBack" type="button">返回首頁</button></div>' +
+        '<div class="version-line" style="text-align:center">v2026-12-22.7 · 強化頁小圖格子</div>' +
       "</div>"
     );
     el.screen.scrollTop = oldScroll;
-    function backHome() { ensureAudio(); sndPick(); showHome(prefillCode || ""); }
-    $("btnMetaBack").addEventListener("click", backHome);
-    $("btnMetaBack2").addEventListener("click", backHome);
-    Array.prototype.forEach.call(document.querySelectorAll("[data-meta-upgrade]"), function (btn) {
-      btn.addEventListener("click", function () {
-        var id = btn.getAttribute("data-meta-upgrade");
-        var lv = metaLvOf(metaSave.upgrades, id);
-        var cost = metaUpgradeCost(lv);
-        if (cost === null || metaSave.money < cost) return;
-        ensureAudio();
-        metaSave.money -= cost;
-        metaSave.upgrades[id] = lv + 1;
-        saveMeta();
-        sndLevel();
-        var sk = skillById(id);
-        var noteText = sk.name + " 已強化至局外 Lv." + (lv + 1) + "，花費錢錢 " + cost + "；目前普攻總加成 +" +
-          metaPctText(basicAtkBonusForMeta(metaSave.upgrades)) + "%。";
-        if ((lv + 1) % 4 === 0) noteText += " 特殊強化已解鎖：" + META_INFO[id].specials[(lv + 1) / 4 - 1];
-        if (lv + 1 === META_MAX_LV) noteText += " 畢業獎勵已生效。";
-        showMeta(prefillCode, noteText, true);
-        toast(noteText, 4200);
-      });
+    /* 詳情彈窗掛在 stage（非捲動區），強化後不關閉、即時更新 */
+    var modal = document.createElement("div");
+    modal.className = "meta-modal";
+    modal.id = "metaModal";
+    modal.setAttribute("role", "dialog");
+    modal.setAttribute("aria-modal", "true");
+    modal.setAttribute("aria-label", "技能卡詳情");
+    modal.innerHTML =
+      '<div class="meta-sheet">' +
+        '<div class="meta-sheet-top"><span class="t" id="metaSheetTitle">技能卡詳情</span>' +
+        '<button class="meta-close" id="btnMetaClose" type="button">關閉 ✕</button></div>' +
+        '<div id="metaDetailBody"></div>' +
+        '<div class="meta-detail-note" id="metaDetailNote"></div>' +
+      "</div>";
+    $("stage").appendChild(modal);
+    function refreshMetaUI() {
+      $("metaSummaryWrap").innerHTML = metaSummaryHtml();
+      $("metaTabs").innerHTML = tabsHtml();
+      $("metaGrid").innerHTML = gridHtml();
+    }
+    function openDetail(id) {
+      detailId = id;
+      $("metaSheetTitle").textContent = skillById(id).name + " · 詳情與強化";
+      $("metaDetailBody").innerHTML = metaCardHtml(id);
+      $("metaDetailNote").textContent = "";
+      modal.classList.add("open");
+      var closeBtn = $("btnMetaClose");
+      if (closeBtn) closeBtn.focus();
+    }
+    function closeDetail() {
+      var id = detailId;
+      detailId = "";
+      modal.classList.remove("open");
+      if (id) {
+        var tile = document.querySelector('[data-meta-tile="' + id + '"]');
+        if (tile) tile.focus();
+      }
+    }
+    function cleanupMeta() {
+      document.removeEventListener("keydown", onMetaKey);
+      if (modal.parentNode) modal.parentNode.removeChild(modal);
+    }
+    function onMetaKey(ev) {
+      if (ev.key === "Escape" && modal.classList.contains("open")) closeDetail();
+    }
+    document.addEventListener("keydown", onMetaKey);
+    modal.addEventListener("click", function (ev) {
+      if (ev.target === modal) closeDetail();
+    });
+    $("btnMetaClose").addEventListener("click", function () { ensureAudio(); sndPick(); closeDetail(); });
+    $("metaTabs").addEventListener("click", function (ev) {
+      var btn = ev.target.closest ? ev.target.closest("[data-meta-filter]") : null;
+      if (!btn) return;
+      var f = btn.getAttribute("data-meta-filter");
+      if (f === metaFilter) return;
+      ensureAudio(); sndPick();
+      metaFilter = f;
+      var st = el.screen.scrollTop;
+      refreshMetaUI();
+      el.screen.scrollTop = st;
+    });
+    $("metaGrid").addEventListener("click", function (ev) {
+      var tile = ev.target.closest ? ev.target.closest("[data-meta-tile]") : null;
+      if (!tile) return;
+      ensureAudio(); sndPick();
+      openDetail(tile.getAttribute("data-meta-tile"));
+    });
+    $("metaDetailBody").addEventListener("click", function (ev) {
+      var btn = ev.target.closest ? ev.target.closest("[data-meta-upgrade]") : null;
+      if (!btn || btn.disabled) return;
+      var id = btn.getAttribute("data-meta-upgrade");
+      var lv = metaLvOf(metaSave.upgrades, id);
+      var cost = metaUpgradeCost(lv);
+      if (cost === null || metaSave.money < cost) return;
+      ensureAudio();
+      metaSave.money -= cost;
+      metaSave.upgrades[id] = lv + 1;
+      saveMeta();
+      sndLevel();
+      var sk = skillById(id);
+      var noteText = sk.name + " 已強化至局外 Lv." + (lv + 1) + "，花費錢錢 " + cost + "；目前普攻總加成 +" +
+        metaPctText(basicAtkBonusForMeta(metaSave.upgrades)) + "%。";
+      if ((lv + 1) % 4 === 0) noteText += " 特殊強化已解鎖：" + META_INFO[id].specials[(lv + 1) / 4 - 1];
+      if (lv + 1 === META_MAX_LV) noteText += " 畢業獎勵已生效。";
+      refreshMetaUI();
+      $("metaDetailBody").innerHTML = metaCardHtml(id);
+      $("metaDetailNote").textContent = noteText;
+      $("metaStatus").textContent = noteText;
+    });
+    $("btnMetaBack").addEventListener("click", function () {
+      ensureAudio(); sndPick(); cleanupMeta(); showHome(prefillCode || "");
     });
     $("btnExportSave").addEventListener("click", function () {
       ensureAudio(); sndPick();
@@ -1491,6 +1671,7 @@
       try {
         importSaveCode($("saveCode").value);
         sndLevel();
+        cleanupMeta();
         showMeta(prefillCode, "存檔匯入完成：錢錢 " + metaSave.money.toLocaleString("zh-TW") +
           "，局外總 Lv." + metaTotalLevels(metaSave.upgrades) +
           "，普攻 +" + metaPctText(basicAtkBonusForMeta(metaSave.upgrades)) + "%。", true);
@@ -1503,7 +1684,6 @@
       }
     });
   }
-
   function showHome(prefillCode, note, canRetryJoin) {
     role = "none"; screen = "home"; myId = 0; connecting = false;
     el.hud.classList.remove("on");
@@ -1545,7 +1725,7 @@
           '<div class="row"><span class="dot">4</span><span>怪物碰到防線會攻擊<b>共享防線</b>，血量歸零全隊失敗。</span></div>' +
           '<div class="row"><span class="dot">5</span><span>每局依到達波數獲得<b>錢錢</b>，通關一次 800。用錢錢在「技能卡強化」把 17 張卡升到 Lv.15；每升 4 級解鎖特殊強化，任何卡升級也會增加普攻攻擊力。</span></div>' +
         "</div>" +
-        '<div class="version-line">v2026-12-22.6 · 局外技能卡強化</div>' +
+        '<div class="version-line">v2026-12-22.7 · 強化頁小圖格子</div>' +
       "</div>"
     );
     Array.prototype.forEach.call(document.querySelectorAll(".equip-card"), function (card) {
