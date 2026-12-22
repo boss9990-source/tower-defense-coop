@@ -1,8 +1,6 @@
 <!doctype html>
 <html lang="zh-Hant-TW">
 <head>
-<!-- tower-defense-coop version: 2026-12-22.1 -->
-
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="dark" />
@@ -460,6 +458,41 @@
   .join-row { display: flex; gap: 8px; }
   .join-row .text-in { flex: 1; min-width: 0; }
   .join-row .big-btn { width: auto; flex: 0 0 auto; padding: 13px 22px; }
+  .equip-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 14px 2px 7px; text-align: left; }
+  .equip-head .t { font-size: 14px; font-weight: 900; color: #ffe9b0; }
+  .equip-head .c { font-size: 12px; font-weight: 900; color: #8fe8ff; white-space: nowrap; }
+  .equip-head .c.warn { color: #ff9d8a; }
+  .equip-sub { margin: 0 2px 8px; text-align: left; font-size: 12px; font-weight: 500; color: #9fc4b2; line-height: 1.5; }
+  .equip-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+  .equip-card {
+    --accent: #ffd94d;
+    position: relative; display: grid; justify-items: center; align-content: start; gap: 3px;
+    min-height: 92px; padding: 10px 4px 8px; border-radius: 15px; text-align: center;
+    background: rgba(255,255,255,.045); border: 2px solid rgba(255,255,255,.14);
+    color: #d9ece1; transition: border-color .15s ease, background .15s ease, transform .08s ease;
+  }
+  .equip-card:active { transform: scale(.96); }
+  .equip-card:focus-visible { outline: 3px solid #ffd94d; outline-offset: 2px; }
+  .equip-card .e-icon { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); border: 1.5px solid color-mix(in srgb, var(--accent) 55%, transparent); }
+  .equip-card .e-icon svg { width: 21px; height: 21px; fill: currentColor; }
+  .equip-card .e-name { font-size: 13.5px; font-weight: 900; color: #fff; line-height: 1.25; }
+  .equip-card .e-desc { font-size: 10.5px; font-weight: 600; color: #9fc4b2; line-height: 1.35; }
+  .equip-card.sel { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, rgba(16,40,54,.6)); box-shadow: 0 5px 14px rgba(0,0,0,.35); }
+  .equip-card .equip-check {
+    display: none; position: absolute; top: -7px; right: -5px; width: 21px; height: 21px;
+    place-items: center; border-radius: 50%; background: var(--accent); color: #102836;
+    border: 2px solid #102836; font-size: 12px; font-weight: 900; line-height: 1;
+  }
+  .equip-card.sel .equip-check { display: grid; }
+  .ghost-btn:disabled { opacity: .45; cursor: not-allowed; }
+  .equip-icons { display: flex; gap: 4px; flex: 0 0 auto; }
+  .equip-ico { --accent: #ffd94d; width: 27px; height: 27px; border-radius: 8px; display: grid; place-items: center; color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); border: 1.5px solid var(--accent); }
+  .equip-ico svg { width: 16px; height: 16px; fill: currentColor; }
+  @container (max-width: 430px) {
+    .equip-card { min-height: 86px; padding: 8px 2px 7px; }
+    .equip-card .e-name { font-size: 12.5px; }
+    .equip-ico { width: 24px; height: 24px; }
+  }
   .howto { text-align: left; margin: 14px auto 2px; display: grid; gap: 7px; font-size: 13px; font-weight: 500; color: #c9e2d4; line-height: 1.55; }
   .howto .row { display: flex; gap: 9px; align-items: flex-start; }
   .howto .dot { flex: 0 0 auto; width: 22px; height: 22px; border-radius: 7px; margin-top: 1px; display: grid; place-items: center; background: rgba(255,217,77,.16); border: 1.5px solid rgba(255,217,77,.45); color: #ffd94d; font-weight: 900; font-size: 12px; }
@@ -658,7 +691,13 @@
     shield: '<svg viewBox="0 0 24 24"><path d="M12 2.2 20 5v6.2c0 5-3.4 8.7-8 10.6C7.4 19.9 4 16.2 4 11.2V5l8-2.8zm0 3-5.5 1.9v4.2c0 3.6 2.3 6.3 5.5 7.8 3.2-1.5 5.5-4.2 5.5-7.8V7.1L12 5.2z"/></svg>',
     target: '<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 3a7 7 0 1 1 0 14 7 7 0 0 1 0-14zm0 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm0 2.6a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8z"/></svg>',
     gem: '<svg viewBox="0 0 24 24"><path d="M7.2 3h9.6L21 8.6 12 21 3 8.6 7.2 3zm1.4 2.2L5.9 8h4.3l1.8-2.8H8.6zm6.2 0h-3.4L13.2 8h4.3l-2.7-2.8zM7.4 10.2 12 17.4l4.6-7.2H7.4z"/></svg>',
-    chain: '<svg viewBox="0 0 24 24"><path d="M14.5 2 6 13.2h5L8.8 22 18 10.6h-5.2L14.5 2zM4 4.5 6.6 7 5 8.6 2.4 6 4 4.5zm15.2.1L21 6.2l-1.6 1.6-1.8-1.6 1.6-1.6z"/></svg>'
+    chain: '<svg viewBox="0 0 24 24"><path d="M14.5 2 6 13.2h5L8.8 22 18 10.6h-5.2L14.5 2zM4 4.5 6.6 7 5 8.6 2.4 6 4 4.5zm15.2.1L21 6.2l-1.6 1.6-1.8-1.6 1.6-1.6z"/></svg>',
+    flame: '<svg viewBox="0 0 24 24"><path d="M13.5.67s.74 2.65.74 4.8c0 2.06-1.35 3.73-3.41 3.73-2.07 0-3.63-1.67-3.63-3.73l.03-.36C5.21 7.51 4 10.62 4 14c0 4.42 3.58 8 8 8s8-3.58 8-8C20 8.61 17.41 3.8 13.5.67zM11.71 19c-1.78 0-3.22-1.4-3.22-3.14 0-1.62 1.05-2.76 2.81-3.12 1.77-.36 3.6-1.21 4.62-2.58.39 1.29.59 2.65.59 4.04 0 2.65-2.15 4.8-4.8 4.8z"/></svg>',
+    skull: '<svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 2a8 8 0 0 0-8 8c0 2.9 1.6 5.4 4 6.7V20a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2v-3.3c2.4-1.3 4-3.8 4-6.7a8 8 0 0 0-8-8zM9 13.6a1.9 1.9 0 1 1 0-3.8 1.9 1.9 0 0 1 0 3.8zm6 0a1.9 1.9 0 1 1 0-3.8 1.9 1.9 0 0 1 0 3.8zM10.6 20.4h2.8v-2.2h-2.8v2.2z"/></svg>',
+    wind: '<svg viewBox="0 0 24 24"><path d="M14.5 17c0 1.65-1.35 3-3 3s-3-1.35-3-3h2c0 .55.45 1 1 1s1-.45 1-1-.45-1-1-1H2v-2h9.5c1.65 0 3 1.35 3 3zM19 6.5C19 4.57 17.43 3 15.5 3S12 4.57 12 6.5h2c0-.83.67-1.5 1.5-1.5S17 5.67 17 6.5 16.33 8 15.5 8H2v2h13.5C17.43 10 19 8.43 19 6.5zM17.5 11H2v2h15.5c.83 0 1.5.67 1.5 1.5S18.33 16 17.5 16H12v2h5.5c1.93 0 3.5-1.57 3.5-3.5S19.43 11 17.5 11z"/></svg>',
+    mountain: '<svg viewBox="0 0 24 24"><path d="M14 6l-3.75 5 2.85 3.8-1.6 1.2C9.81 13.75 7 10 7 10l-6 8h22L14 6z"/></svg>',
+    waves: '<svg viewBox="0 0 24 24"><path d="M2 5.2c2.5-2.6 5-2.6 7.5 0s5 2.6 7.5 0c1.9-2 3.6-2.4 5-1.4v3.4c-1.4-1-3.1-.6-5 1.4-2.5 2.6-5 2.6-7.5 0S4.5 6.2 2 8.8V5.2zm0 6c2.5-2.6 5-2.6 7.5 0s5 2.6 7.5 0c1.9-2 3.6-2.4 5-1.4v3.4c-1.4-1-3.1-.6-5 1.4-2.5 2.6-5 2.6-7.5 0S4.5 12.2 2 14.8v-3.6zm0 6c2.5-2.6 5-2.6 7.5 0s5 2.6 7.5 0c1.9-2 3.6-2.4 5-1.4v3.4c-1.4-1-3.1-.6-5 1.4-2.5 2.6-5 2.6-7.5 0S4.5 18.2 2 20.8v-3.6z"/></svg>',
+    sparkle: '<svg viewBox="0 0 24 24"><path d="M11 1.5 12.9 8 19.5 10l-6.6 2L11 18.5 9.1 12 2.5 10l6.6-2L11 1.5zm8.5 11.5.9 3 3 1-3 1-.9 3-.9-3-3-1 3-1 .9-3zM5.5 15l.8 2.7L9 18.5l-2.7.8L5.5 22l-.8-2.7L2 18.5l2.7-.8L5.5 15z"/></svg>'
   };
 
   /* 技能：desc(p, S) 用該玩家目前數值產生說明；apply(p, S) 由房主執行 */
@@ -675,15 +714,33 @@
     { id: "pierce", name: "穿透彈頭", icon: "pierce", color: "#9fd8ff", weight: 7, max: 5,
       desc: function (p) { return "你的子彈可多穿透 1 隻怪物（目前穿透 " + p.pierce + "）"; },
       apply: function (p) { p.pierce += 1; } },
-    { id: "boom", name: "爆炸彈頭", icon: "boom", color: "#ff7a59", weight: 7, max: 5,
+    { id: "boom", name: "爆炸彈頭", icon: "boom", color: "#ff7a59", weight: 7, max: 5, element: true, short: "命中範圍爆炸",
       desc: function (p) { return p.boomLv === 0 ? "你的子彈命中時爆炸，對周圍怪物造成範圍傷害" : "爆炸範圍與傷害提升（目前 Lv." + p.boomLv + "）"; },
       apply: function (p) { p.boomLv += 1; } },
-    { id: "frost", name: "冰霜彈頭", icon: "snow", color: "#8fe8ff", weight: 7, max: 5,
+    { id: "frost", name: "冰霜彈頭", icon: "snow", color: "#8fe8ff", weight: 7, max: 5, element: true, short: "命中緩速控場",
       desc: function (p) { return p.frostLv === 0 ? "你的子彈命中會緩速怪物，拖慢牠們推進" : "緩速效果增強（目前 Lv." + p.frostLv + "）"; },
       apply: function (p) { p.frostLv += 1; } },
-    { id: "chain", name: "閃電鏈", icon: "chain", color: "#c9a7ff", weight: 6, max: 5,
+    { id: "chain", name: "閃電鏈", icon: "chain", color: "#c9a7ff", weight: 6, max: 5, element: true, short: "命中跳電連鎖",
       desc: function (p) { return p.chainLv === 0 ? "你的子彈命中時有機率放出閃電，跳擊附近怪物" : "閃電跳擊次數與傷害提升（目前 Lv." + p.chainLv + "）"; },
       apply: function (p) { p.chainLv += 1; } },
+    { id: "flame", name: "烈焰彈頭", icon: "flame", color: "#ff6b35", weight: 7, max: 5, element: true, short: "命中燃燒扣血",
+      desc: function (p) { return p.flameLv === 0 ? "你的子彈命中會點燃怪物，持續燃燒扣血" : "燃燒傷害與時間提升（目前 Lv." + p.flameLv + "）"; },
+      apply: function (p) { p.flameLv += 1; } },
+    { id: "poison", name: "劇毒彈頭", icon: "skull", color: "#a3e635", weight: 6, max: 5, element: true, short: "疊毒越疊越痛",
+      desc: function (p) { return p.poisonLv === 0 ? "你的子彈命中會疊加劇毒，層數越高扣血越快，專溶高血量怪物" : "劇毒每層傷害與可疊層數提升（目前 Lv." + p.poisonLv + "）"; },
+      apply: function (p) { p.poisonLv += 1; } },
+    { id: "gale", name: "疾風彈頭", icon: "wind", color: "#2dd4bf", weight: 7, max: 5, element: true, short: "彈速提升＋連射",
+      desc: function (p) { return p.galeLv === 0 ? "你的子彈飛行速度提升，命中時有機率額外射出一發" : "子彈更快、額外射擊機率提升（目前 Lv." + p.galeLv + "）"; },
+      apply: function (p) { p.galeLv += 1; } },
+    { id: "earth", name: "大地彈頭", icon: "mountain", color: "#d4a373", weight: 7, max: 5, element: true, short: "命中擊退震波",
+      desc: function (p) { return p.earthLv === 0 ? "你的子彈命中會擊退怪物，並震傷周圍敵人" : "擊退距離與震波傷害提升（目前 Lv." + p.earthLv + "）"; },
+      apply: function (p) { p.earthLv += 1; } },
+    { id: "tide", name: "潮汐彈頭", icon: "waves", color: "#38bdf8", weight: 7, max: 5, element: true, short: "大範圍水花濺射",
+      desc: function (p) { return p.tideLv === 0 ? "你的子彈命中時濺射水花，傷害大範圍周圍敵人" : "濺射範圍與傷害提升（目前 Lv." + p.tideLv + "）"; },
+      apply: function (p) { p.tideLv += 1; } },
+    { id: "holy", name: "聖光彈頭", icon: "sparkle", color: "#ffe066", weight: 6, max: 5, element: true, short: "擊殺回復防線",
+      desc: function (p) { return p.holyLv === 0 ? "你擊殺怪物時回復共享防線血量（不增加傷害）" : "擊殺回復量提升（目前 Lv." + p.holyLv + "，不增加傷害）"; },
+      apply: function (p) { p.holyLv += 1; } },
     { id: "crit", name: "致命瞄準", icon: "target", color: "#ff8fb3", weight: 8, max: 8,
       desc: function (p) { return "你的暴擊率 +12%，暴擊造成 2 倍傷害（目前 " + Math.round(p.crit * 100) + "%）"; },
       apply: function (p) { p.crit = Math.min(0.9, p.crit + 0.12); } },
@@ -699,6 +756,61 @@
   ];
   function skillById(id) { for (var i = 0; i < SKILLS.length; i++) if (SKILLS[i].id === id) return SKILLS[i]; return null; }
 
+  /* 屬性武器技能卡：共 9 種，遊戲外裝備 3 種，只有裝備的進該玩家升等卡池。
+     通用強化 8 張不變；卡池 = 8 通用 + 裝備的 3 屬性。 */
+  var ELEMENT_IDS = ["boom", "frost", "chain", "flame", "poison", "gale", "earth", "tide", "holy"];
+  var DEFAULT_EQUIP = ["boom", "frost", "chain"];
+  function sanitizeEquip(list) {
+    if (!Array.isArray(list)) return DEFAULT_EQUIP.slice();
+    var out = [];
+    list.forEach(function (id) {
+      if (ELEMENT_IDS.indexOf(id) >= 0 && out.indexOf(id) < 0 && out.length < 3) out.push(id);
+    });
+    return out.length === 3 ? out : DEFAULT_EQUIP.slice();
+  }
+  function loadEquip() {
+    try {
+      var raw = window.localStorage && window.localStorage.getItem("tdcoop.equip.v1");
+      if (!raw) return DEFAULT_EQUIP.slice();
+      var list = JSON.parse(raw);
+      if (!Array.isArray(list)) return DEFAULT_EQUIP.slice();
+      var out = [];
+      list.forEach(function (id) {
+        if (ELEMENT_IDS.indexOf(id) >= 0 && out.indexOf(id) < 0 && out.length < 3) out.push(id);
+      });
+      return out; // 可為未選滿（上次選到一半），首頁會要求選滿 3 種才能開始
+    } catch (e) { return DEFAULT_EQUIP.slice(); }
+  }
+  function saveEquip() {
+    try { if (window.localStorage) window.localStorage.setItem("tdcoop.equip.v1", JSON.stringify(myEquip)); } catch (e) {}
+  }
+  var myEquip = loadEquip();
+  function equipReady() {
+    if (myEquip.length === 3) return true;
+    var msg = "請先在「武器裝備」選滿 3 種屬性卡（目前 " + myEquip.length + " / 3），才能開始或加入房間。";
+    setStatus(msg, true);
+    toast(msg, 3600);
+    return false;
+  }
+  function elemLvOf(p, id) {
+    if (!p) return 0;
+    switch (id) {
+      case "boom": return p.boomLv || 0;
+      case "frost": return p.frostLv || 0;
+      case "chain": return p.chainLv || 0;
+      case "flame": return p.flameLv || 0;
+      case "poison": return p.poisonLv || 0;
+      case "gale": return p.galeLv || 0;
+      case "earth": return p.earthLv || 0;
+      case "tide": return p.tideLv || 0;
+      case "holy": return p.holyLv || 0;
+      default: return 0;
+    }
+  }
+  function activeElemIds(p) {
+    return ELEMENT_IDS.filter(function (id) { return elemLvOf(p, id) > 0; });
+  }
+
   /* 稀有度：右上技能欄邊框色與選技能卡標籤共用 */
   var RARITIES = {
     common: { label: "普通", color: "#b8c9d9" },
@@ -708,6 +820,7 @@
   var SKILL_RARITY = {
     atk: "common", rate: "common", repair: "common",
     boom: "rare", frost: "rare", crit: "rare", armor: "rare", xp: "rare",
+    flame: "rare", poison: "rare", gale: "rare", earth: "rare", tide: "rare", holy: "rare",
     multi: "legend", pierce: "legend", chain: "legend"
   };
   function skillRarity(id) { return RARITIES[SKILL_RARITY[id]] || RARITIES.common; }
@@ -741,7 +854,7 @@
   var reconnecting = false;
   var hostLoopTimer = null, guestPingTimer = null, guestWatchTimer = null;
   var netTimers = [];
-  var lobbyPlayers = [];      // [{id,name,online,host}] 大廳/結算顯示用
+  var lobbyPlayers = [];      // [{id,name,online,host,equip}] 大廳/結算顯示用
   var S = null;               // 房主權威狀態
   var snap = null;            // 客人最新快照
   var snapAt = 0;
@@ -766,20 +879,22 @@
   var particles = [], floaters = [], boltsFx = [], ringsFx = [];
   var renderPos = {}; // id -> {x,y} 客人插值用
 
-  function newPlayer(id, name) {
+  function newPlayer(id, name, equip) {
     return {
       id: id, name: name, online: true,
       x: W / 2 + (id - 1) * 70 - 105, targetX: W / 2 + (id - 1) * 70 - 105,
       aim: -Math.PI / 2, recoil: 0, muzzle: 0, fireCd: rand(0.1, 0.4),
       level: 1, xp: 0, xpNext: xpForLevel(1), pending: 0, choosing: false, choices: [],
       atk: 16, fireRate: 2.6, projectiles: 1, pierce: 0,
-      boomLv: 0, frostLv: 0, chainLv: 0, crit: 0.05, xpMul: 1,
+      boomLv: 0, frostLv: 0, chainLv: 0,
+      flameLv: 0, poisonLv: 0, galeLv: 0, earthLv: 0, tideLv: 0, holyLv: 0,
+      equip: sanitizeEquip(equip), crit: 0.05, xpMul: 1,
       kills: 0, skillCounts: {}
     };
   }
   function resetPlayerForRun(p) {
-    var keep = { id: p.id, name: p.name, online: p.online };
-    var fresh = newPlayer(keep.id, keep.name);
+    var keep = { id: p.id, name: p.name, online: p.online, equip: p.equip };
+    var fresh = newPlayer(keep.id, keep.name, keep.equip);
     fresh.online = keep.online;
     return fresh;
   }
@@ -833,6 +948,58 @@
     return myName;
   }
 
+  function equipGridHtml() {
+    return ELEMENT_IDS.map(function (id) {
+      var sk = skillById(id);
+      var sel = myEquip.indexOf(id) >= 0;
+      return '<button class="equip-card' + (sel ? " sel" : "") + '" type="button" data-equip="' + id + '"' +
+        ' style="--accent:' + sk.color + '" aria-pressed="' + (sel ? "true" : "false") + '"' +
+        ' aria-label="' + esc(sk.name) + "：" + esc(sk.short) + (sel ? "（已裝備，點按取消）" : "（點按裝備）") + '">' +
+        '<span class="equip-check" aria-hidden="true">✓</span>' +
+        '<span class="e-icon">' + ICONS[sk.icon] + "</span>" +
+        '<span class="e-name">' + esc(sk.name) + "</span>" +
+        '<span class="e-desc">' + esc(sk.short) + "</span></button>";
+    }).join("");
+  }
+  function equipIconsHtml(equip) {
+    var list = sanitizeEquip(equip);
+    return '<span class="equip-icons" aria-label="裝備屬性：' + esc(list.map(function (id) { return skillById(id).name; }).join("、")) + '">' +
+      list.map(function (id) {
+        var sk = skillById(id);
+        return '<span class="equip-ico" style="--accent:' + sk.color + '" title="' + esc(sk.name) + '">' + ICONS[sk.icon] + "</span>";
+      }).join("") + "</span>";
+  }
+  function updateEquipUI() {
+    Array.prototype.forEach.call(document.querySelectorAll(".equip-card"), function (card) {
+      var sk = skillById(card.getAttribute("data-equip"));
+      var sel = myEquip.indexOf(sk.id) >= 0;
+      card.classList.toggle("sel", sel);
+      card.setAttribute("aria-pressed", sel ? "true" : "false");
+      card.setAttribute("aria-label", sk.name + "：" + sk.short + (sel ? "（已裝備，點按取消）" : "（點按裝備）"));
+    });
+    var c = $("equipCount");
+    if (c) {
+      c.textContent = "已裝備 " + myEquip.length + " / 3" + (myEquip.length < 3 ? "，還差 " + (3 - myEquip.length) + " 種" : "");
+      c.classList.toggle("warn", myEquip.length !== 3);
+    }
+    ["btnCreate", "btnJoin", "btnSolo", "btnRetryJoin"].forEach(function (id) {
+      var b = $(id);
+      if (b) b.disabled = myEquip.length !== 3;
+    });
+  }
+  function toggleEquip(id) {
+    var i = myEquip.indexOf(id);
+    if (i >= 0) myEquip.splice(i, 1);
+    else if (myEquip.length >= 3) {
+      setStatus("已選滿 3 種屬性卡，先點掉一種已裝備的，再換新的。", true);
+      return;
+    } else myEquip.push(id);
+    saveEquip();
+    updateEquipUI();
+    if (myEquip.length === 3) setStatus("已裝備：" + myEquip.map(function (x) { return skillById(x).name; }).join("、") + "。升等時只有這 3 種屬性卡會出現。");
+    else setStatus("還差 " + (3 - myEquip.length) + " 種，選滿 3 種才能開始或加入。", true);
+  }
+
   function showHome(prefillCode, note, canRetryJoin) {
     role = "none"; screen = "home"; myId = 0; connecting = false;
     el.hud.classList.remove("on");
@@ -847,6 +1014,9 @@
         '<p class="sub">2 到 4 人各控一座砲台，共享一條防線。<br>守滿 10 波就勝利，每 4 波有 Boss 來襲！</p>' +
         '<label class="field-lab" for="nameIn">你的暱稱（可留空）</label>' +
         '<input class="text-in" id="nameIn" maxlength="10" placeholder="例如：布丁" value="' + esc(myName) + '" autocomplete="off">' +
+        '<div class="equip-head"><span class="t">武器裝備 · 屬性技能卡</span><span class="c" id="equipCount"></span></div>' +
+        '<p class="equip-sub">從 9 種屬性卡選 3 種裝備（每人可不同）。進遊戲升等時，只有你裝備的這 3 種屬性卡會進卡池，通用強化照常出現。選擇會存在這台裝置。</p>' +
+        '<div class="equip-grid" id="equipGrid">' + equipGridHtml() + "</div>" +
         '<div class="stack">' +
           '<button class="big-btn" id="btnCreate" type="button">建立房間（當房主）</button>' +
         "</div>" +
@@ -863,11 +1033,15 @@
         '<div class="howto">' +
           '<div class="row"><span class="dot">1</span><span>房主建立房間後，把<b>房間碼</b>告訴朋友；朋友不用註冊，在這頁輸入房間碼即可加入（連線走雲端中繼，連不上會自動切換備援路線）。若開啟的連結帶有 <b>?room=房間碼</b>，會自動加入。</span></div>' +
           '<div class="row"><span class="dot">2</span><span>砲台<b>直直往前射擊</b>，不會自動瞄準。拖曳畫面（或 ← → / A D）移動砲台，對準怪物站位才能命中；命中、暴擊與擊殺都有音效，可用右上「音效」開關靜音。</span></div>' +
-          '<div class="row"><span class="dot">3</span><span>擊殺得<b>經驗</b>，每人獨立升等三選一技能，不喜歡可按<b>洗牌</b>換一組（新三個不會跟上一組重複）；選技能只停自己的砲台，隊友繼續打。選過的技能會顯示在<b>右上角技能欄</b>，點圖示可看目前效果。</span></div>' +
+          '<div class="row"><span class="dot">3</span><span>擊殺得<b>經驗</b>，每人獨立升等三選一技能：卡池是 8 張通用強化＋你裝備的 3 種屬性卡。不喜歡可按<b>洗牌</b>換一組（新三個不會跟上一組重複）；選技能只停自己的砲台，隊友繼續打。選過的技能會顯示在<b>右上角技能欄</b>，點圖示可看目前效果。</span></div>' +
           '<div class="row"><span class="dot">4</span><span>怪物碰到防線會攻擊<b>共享防線</b>，血量歸零全隊失敗。</span></div>' +
         "</div>" +
       "</div>"
     );
+    Array.prototype.forEach.call(document.querySelectorAll(".equip-card"), function (card) {
+      card.addEventListener("click", function () { ensureAudio(); sndPick(); toggleEquip(card.getAttribute("data-equip")); });
+    });
+    updateEquipUI();
     $("btnCreate").addEventListener("click", function () { ensureAudio(); createRoom(); });
     $("btnJoin").addEventListener("click", function () {
       ensureAudio();
@@ -889,6 +1063,7 @@
       if (p) {
         rows += '<div class="player-row"><span class="dot" style="background:' + COLORS[i - 1] + '"></span>' +
           '<span class="nm">' + esc(p.name) + (p.id === myId ? "（你）" : "") + "</span>" +
+          equipIconsHtml(p.equip) +
           (p.host ? '<span class="tag">房主</span>' : "") +
           (p.online === false ? '<span class="tag off">斷線</span>' : "") +
           "</div>";
@@ -900,7 +1075,7 @@
     var n = lobbyPlayers.length;
     return '<div class="panel">' +
       "<h2>合作大廳</h2>" +
-      '<p class="sub">把房間碼告訴朋友，請他們在這頁輸入房間碼加入（2–4 人）。<br>連結帶 <b>?room=' + esc(roomCode) + "</b> 時會自動加入。</p>" +
+      '<p class="sub">把房間碼告訴朋友，請他們在這頁輸入房間碼加入（2–4 人）。每人名字旁是他裝備的 3 種屬性卡。<br>連結帶 <b>?room=' + esc(roomCode) + "</b> 時會自動加入。</p>" +
       '<div class="room-code" id="roomCodeText">' + esc(roomCode) + "</div>" +
       '<button class="ghost-btn" id="btnCopyCode" type="button">複製房間碼</button>' +
       '<div class="player-list">' + rows + "</div>" +
@@ -1037,6 +1212,7 @@
   }
   function createRoom() {
     if (connecting) return;
+    if (!equipReady()) return;
     readName();
     destroyNet();
     var gen = netGen;
@@ -1044,7 +1220,7 @@
     roomCode = genCode();
     role = "host"; myId = 1; hostNetNote = ""; netSeq = 0;
     guestMeta = {}; cidToId = {};
-    lobbyPlayers = [{ id: 1, name: myName || "玩家1", online: true, host: true }];
+    lobbyPlayers = [{ id: 1, name: myName || "玩家1", online: true, host: true, equip: myEquip.slice() }];
     var settled = false, failed = 0;
     setStatus("建立房間中…連線到雲端中繼伺服器（連不上會自動切換備援路線）");
     ROUTES.forEach(function (route, idx) {
@@ -1173,7 +1349,7 @@
     if (!lp) {
       if (S && S.phase === "playing" && !simPlayer(id)) return false;
       if (lobbyPlayers.length >= MAX_PLAYERS) return false;
-      lp = { id: id, name: meta.name || ("玩家" + id), online: true, host: false };
+      lp = { id: id, name: meta.name || ("玩家" + id), online: true, host: false, equip: sanitizeEquip(meta.equip) };
       lobbyPlayers.push(lp);
       lobbyPlayers.sort(function (a, b) { return a.id - b.id; });
     }
@@ -1191,10 +1367,13 @@
   }
   function hostHandleHello(msg, entry, cid) {
     var name = String(msg.name || "").trim().slice(0, 10);
+    var equip = sanitizeEquip(msg.equip); // 客人裝備（舊版/異常資料一律退回預設三種）
+    var inRun = !!(S && S.phase === "playing");
     // 1) 同一台裝置重連（cid 相同）：接回原編號
     var knownId = cidToId[cid];
     if (knownId && guestMeta[knownId]) {
       var meta = guestMeta[knownId];
+      if (!inRun) { meta.equip = equip; var lp0 = lobbyPlayer(knownId); if (lp0) lp0.equip = equip; }
       meta.lastSeen = Date.now();
       meta.routeIdx = entry.idx;
       if (msg.seq) meta.lastSeq = Math.max(meta.lastSeq || 0, msg.seq);
@@ -1211,7 +1390,8 @@
     });
     if (rejoin) {
       cidToId[cid] = rejoin.id;
-      guestMeta[rejoin.id] = { cid: cid, name: rejoin.name, routeIdx: entry.idx, lastSeen: Date.now(), lastSeq: msg.seq || 0 };
+      if (!inRun) rejoin.equip = equip;
+      guestMeta[rejoin.id] = { cid: cid, name: rejoin.name, routeIdx: entry.idx, lastSeen: Date.now(), lastSeq: msg.seq || 0, equip: inRun ? sanitizeEquip(rejoin.equip) : equip };
       hostRestoreGuest(rejoin.id, entry);
       hostWelcome(entry, cid, rejoin.id);
       toast(rejoin.name + " 重新連線了！");
@@ -1231,10 +1411,10 @@
     var assignedId = 2;
     while (used[assignedId]) assignedId++;
     var finalName = name || ("玩家" + assignedId);
-    lobbyPlayers.push({ id: assignedId, name: finalName, online: true, host: false });
+    lobbyPlayers.push({ id: assignedId, name: finalName, online: true, host: false, equip: equip });
     lobbyPlayers.sort(function (a, b) { return a.id - b.id; });
     cidToId[cid] = assignedId;
-    guestMeta[assignedId] = { cid: cid, name: finalName, routeIdx: entry.idx, lastSeen: Date.now(), lastSeq: msg.seq || 0 };
+    guestMeta[assignedId] = { cid: cid, name: finalName, routeIdx: entry.idx, lastSeen: Date.now(), lastSeq: msg.seq || 0, equip: equip };
     hostWelcome(entry, cid, assignedId);
     broadcastLobby();
     toast(finalName + " 加入了房間（" + lobbyPlayers.length + " / 4 人）");
@@ -1288,11 +1468,14 @@
         return [p.id, p.name, p.online ? 1 : 0, Math.round(p.x), r3(p.aim), r3(p.recoil), r3(p.muzzle),
           p.level, r1(p.xp), p.xpNext, p.pending, p.choosing ? 1 : 0, p.choosing ? p.choices : [],
           r1(p.atk), r3(p.fireRate), p.projectiles, p.pierce, p.boomLv, p.frostLv, p.chainLv,
-          r3(p.crit), p.kills, r3(p.xpMul), p.skillCounts];
+          r3(p.crit), p.kills, r3(p.xpMul), p.skillCounts,
+          p.flameLv || 0, p.poisonLv || 0, p.galeLv || 0, p.earthLv || 0, p.tideLv || 0, p.holyLv || 0,
+          sanitizeEquip(p.equip)];
       }),
       en: s.enemies.map(function (e) {
         return [e.id, ENEMY_ORDER.indexOf(e.type), Math.round(e.x), Math.round(e.y), e.r,
-          Math.ceil(e.hp), Math.ceil(e.maxHp), r3(e.flash), r3(e.slowed), r3(e.seed)];
+          Math.ceil(e.hp), Math.ceil(e.maxHp), r3(e.flash), r3(e.slowed), r3(e.seed),
+          e.burn ? 1 : 0, e.poisoned ? 1 : 0];
       }),
       bu: s.bullets.map(function (b) { return [b.id, b.owner, Math.round(b.x), Math.round(b.y), Math.round(b.vx), Math.round(b.vy), b.r]; }),
       or: s.orbs.map(function (o) { return [o.id, o.owner, Math.round(o.x), Math.round(o.y)]; }),
@@ -1312,11 +1495,15 @@
         return { id: a[0], name: a[1], online: !!a[2], x: a[3], aim: a[4], recoil: a[5], muzzle: a[6],
           level: a[7], xp: a[8], xpNext: a[9], pending: a[10], choosing: !!a[11], choices: a[12] || [],
           atk: a[13], fireRate: a[14], projectiles: a[15], pierce: a[16], boomLv: a[17], frostLv: a[18],
-          chainLv: a[19], crit: a[20], kills: a[21], xpMul: a[22], skillCounts: a[23] || {} };
+          chainLv: a[19], crit: a[20], kills: a[21], xpMul: a[22], skillCounts: a[23] || {},
+          flameLv: a[24] || 0, poisonLv: a[25] || 0, galeLv: a[26] || 0,
+          earthLv: a[27] || 0, tideLv: a[28] || 0, holyLv: a[29] || 0,
+          equip: sanitizeEquip(a[30]) };
       }),
       enemies: (c.en || []).map(function (a) {
         return { id: a[0], type: ENEMY_ORDER[a[1]] || "slime", x: a[2], y: a[3], r: a[4],
-          hp: a[5], maxHp: a[6], flash: a[7], slowed: a[8], seed: a[9] };
+          hp: a[5], maxHp: a[6], flash: a[7], slowed: a[8], seed: a[9],
+          burn: !!a[10], poisoned: !!a[11] };
       }),
       bullets: (c.bu || []).map(function (a) {
         return { id: a[0], owner: a[1], x: a[2], y: a[3], vx: a[4], vy: a[5], r: a[6] };
@@ -1335,6 +1522,7 @@
   }
   function joinRoom(code) {
     if (connecting) return;
+    if (!equipReady()) return;
     readName();
     roomCode = String(code || "").trim().toUpperCase();
     if (!myCid) myCid = randId();
@@ -1389,9 +1577,9 @@
       var waitText = "已連上 " + route.name + "，等待房主回應…（房間 " + roomCode + "）";
       setStatus(waitText);
       if (isReconnect && screen === "game") toast(waitText, 2600);
-      guestSend({ t: "hello", name: myName });
+      guestSend({ t: "hello", name: myName, equip: myEquip.slice() });
       helloTimer = setInterval(function () {
-        if (!welcomed && gen === netGen) guestSend({ t: "hello", name: myName });
+        if (!welcomed && gen === netGen) guestSend({ t: "hello", name: myName, equip: myEquip.slice() });
       }, 2200);
       netTimers.push(helloTimer);
       waitTimer = setTimeout(function () {
@@ -1470,7 +1658,7 @@
     lastHostMsgAt = Date.now();
     if (msg.t === "lobby" || msg.t === "hb") {
       lobbyPlayers = msg.players || lobbyPlayers;
-      var sig = lobbyPlayers.map(function (p) { return p.id + ":" + p.name + ":" + (p.online ? 1 : 0); }).join("|");
+      var sig = lobbyPlayers.map(function (p) { return p.id + ":" + p.name + ":" + (p.online ? 1 : 0) + ":" + sanitizeEquip(p.equip).join(","); }).join("|");
       if (screen === "lobby" && sig !== lastLobbySig) { lastLobbySig = sig; showLobby(); }
       updateHudFromView();
     } else if (msg.t === "start") {
@@ -1516,10 +1704,11 @@
   }
 
   function startSolo() {
+    if (!equipReady()) return;
     destroyNet();
     role = "solo"; myId = 1; roomCode = "SOLO";
     readName();
-    lobbyPlayers = [{ id: 1, name: myName || "玩家1", online: true, host: true }];
+    lobbyPlayers = [{ id: 1, name: myName || "玩家1", online: true, host: true, equip: myEquip.slice() }];
     hostStartRun();
   }
 
@@ -1527,7 +1716,7 @@
   function slotX(id, count) { return W / 2 + (id - 1 - (count - 1) / 2) * 88; }
   function hostStartRun() {
     var players = lobbyPlayers.map(function (p) {
-      var np = newPlayer(p.id, p.name);
+      var np = newPlayer(p.id, p.name, p.equip);
       np.online = p.online !== false;
       np.x = np.targetX = slotX(p.id, lobbyPlayers.length);
       return np;
@@ -1587,6 +1776,8 @@
       speed: base.speed * rand(0.88, 1.14) * (1 + Math.min(0.45, (S.wave - 1) * 0.02)),
       xp: base.xp, dmg: base.dmg * (1 + (S.wave - 1) * 0.13),
       atkCd: rand(0.2, 0.7), flash: 0, slowUntil: 0, slowLv: 0,
+      burnUntil: 0, burnDps: 0, burnOwner: 0, burnAcc: 0,
+      poisonStacks: 0, poisonUntil: 0, poisonPerStack: 0, poisonOwner: 0, poisonAcc: 0,
       seed: Math.random() * 100, knock: 0, dead: false
     });
   }
@@ -1620,8 +1811,15 @@
      池夠（非上一組 >= 3）時新三個完全不與上一組重複；
      池不足時先抽完非上一組的再補上一組的，重疊最少，組內仍不重複。
      已選過的技能只要未達上限仍可再出現（疊層）。 */
+  function skillPool(p) {
+    var equip = sanitizeEquip(p.equip);
+    return SKILLS.filter(function (s) {
+      if (s.element && equip.indexOf(s.id) < 0) return false; // 沒裝備的屬性卡不進卡池
+      return !s.max || (p.skillCounts[s.id] || 0) < s.max;
+    });
+  }
   function pickChoices(p, excludeIds) {
-    var pool = SKILLS.filter(function (s) { return !s.max || (p.skillCounts[s.id] || 0) < s.max; });
+    var pool = skillPool(p);
     var exclude = {};
     (excludeIds || []).forEach(function (id) { exclude[id] = true; });
     var fresh = pool.filter(function (s) { return !exclude[s.id]; });
@@ -1678,15 +1876,23 @@
     opts = opts || {};
     var crit = !opts.noCrit && owner && Math.random() < owner.crit;
     var dmg = rawDmg * (crit ? 2 : 1) * rand(0.92, 1.08);
-    e.hp -= dmg; e.flash = 0.09;
+    e.hp -= dmg;
+    if (!opts.quiet) e.flash = 0.09;
     if (!opts.noKnock && e.type !== "boss") e.knock = Math.min(44, e.knock + 24);
-    pushFx({ k: "floater", x: e.x, y: e.y - e.r - 4, text: (crit ? "暴擊 " : "") + fmtNum(dmg), color: crit ? "#ffb03a" : "#ffffff", size: crit ? 20 : 14 });
+    if (!opts.quiet) pushFx({ k: "floater", x: e.x, y: e.y - e.r - 4, text: (crit ? "暴擊 " : "") + fmtNum(dmg), color: crit ? "#ffb03a" : "#ffffff", size: crit ? 20 : 14 });
     if (e.hp <= 0 && !e.dead) killEnemy(e, owner);
     return { crit: !!crit, dmg: dmg, killed: e.dead };
   }
   function killEnemy(e, owner) {
     e.dead = true; S.kills++;
     if (owner) owner.kills++;
+    if (owner && owner.holyLv > 0 && S.fenceHp > 0 && S.phase === "playing") {
+      var heal = Math.min(S.fenceMax - S.fenceHp, 0.8 + owner.holyLv * 0.7);
+      if (heal > 0) {
+        S.fenceHp += heal;
+        pushFx({ k: "holyHeal", x: e.x });
+      }
+    }
     var colors = { slime: "#7ed957", bat: "#b388ff", beetle: "#ff8a5c", golem: "#a8b6c1", boss: "#ff6b4a" };
     pushFx({ k: "burst", x: e.x, y: e.y, color: colors[e.type] || "#fff", n: e.type === "boss" ? 80 : 15, big: e.type === "boss" });
     if (e.type === "boss") {
@@ -1721,6 +1927,31 @@
       }
     });
   }
+  function tideSplash(x, y, baseDmg, owner, excludeId) {
+    var radius = 58 + owner.tideLv * 14; // 比爆炸更寬、傷害較低
+    pushFx({ k: "ring", x: x, y: y, maxR: radius, color: "#38bdf8" });
+    pushFx({ k: "burst", x: x, y: y, color: "#7dd3fc", n: 10 });
+    var splash = baseDmg * (0.30 + owner.tideLv * 0.08);
+    S.enemies.forEach(function (e) {
+      if (e.dead || e.id === excludeId) return;
+      if (dist2(x, y, e.x, e.y) < Math.pow(radius + e.r * 0.6, 2)) {
+        damageEnemy(e, splash, owner, { noCrit: true, noKnock: true });
+      }
+    });
+  }
+  function earthShock(x, y, baseDmg, owner, excludeId) {
+    var radius = 36 + owner.earthLv * 10;
+    pushFx({ k: "ring", x: x, y: y, maxR: radius, color: "#d4a373" });
+    pushFx({ k: "burst", x: x, y: y, color: "#c99a68", n: 7 });
+    var splash = baseDmg * (0.12 + owner.earthLv * 0.05);
+    S.enemies.forEach(function (e) {
+      if (e.dead || e.id === excludeId) return;
+      if (dist2(x, y, e.x, e.y) < Math.pow(radius + e.r * 0.6, 2)) {
+        if (e.type !== "boss") e.knock = Math.min(80, e.knock + 16 + owner.earthLv * 7);
+        damageEnemy(e, splash, owner, { noCrit: true, noKnock: true });
+      }
+    });
+  }
   function chainLightning(from, baseDmg, owner) {
     var current = from, hitIds = {};
     hitIds[from.id] = true;
@@ -1742,6 +1973,7 @@
   }
   /* 普攻直射：子彈一律從砲口直直往前（向上），不尋敵、不追蹤；命中靠站位。
      多重射擊是平行彈道（左右並排），穿透/爆炸/冰霜/閃電鏈等技能在命中時各自生效。 */
+  function bulletSpeed(p) { return 680 * (1 + (p.galeLv || 0) * 0.09); }
   function fireTurret(p) {
     p.aim = -Math.PI / 2;
     var muzzleY = TURRET_ROWS[p.id - 1] - 58;
@@ -1750,12 +1982,22 @@
       S.bullets.push({
         id: S.nextId++, owner: p.id,
         x: p.x + offsetX, y: muzzleY,
-        vx: 0, vy: -680,
-        r: p.boomLv > 0 ? 6.5 : 5, pierce: p.pierce, hitIds: {}, life: 1.4
+        vx: 0, vy: -bulletSpeed(p),
+        r: p.boomLv > 0 ? 6.5 : p.earthLv > 0 ? 6 : 5, pierce: p.pierce, hitIds: {}, life: 1.4
       });
     }
     p.recoil = 5; p.muzzle = 0.06;
     return true;
+  }
+  /* 疾風額外射擊：從砲口同欄位再射一發；該發不再觸發疾風，避免連鎖無限增殖 */
+  function galeExtraShot(owner, x) {
+    S.bullets.push({
+      id: S.nextId++, owner: owner.id,
+      x: clamp(x, LANE_L + 10, LANE_R - 10), y: TURRET_ROWS[owner.id - 1] - 58,
+      vx: 0, vy: -bulletSpeed(owner),
+      r: 5, pierce: owner.pierce, hitIds: {}, life: 1.4, galeExtra: true
+    });
+    pushFx({ k: "burst", x: x, y: TURRET_ROWS[owner.id - 1] - 62, color: "#2dd4bf", n: 5 });
   }
 
   function simUpdate(dt) {
@@ -1815,12 +2057,37 @@
           var rr = e.r + b.r;
           if (dist2(b.x, b.y, e.x, e.y) < rr * rr) {
             b.hitIds[e.id] = true;
-            pushFx({ k: "burst", x: b.x, y: b.y, color: owner.frostLv > 0 ? "#8fe8ff" : "#ffd94d", n: 4 });
+            var actives = activeElemIds(owner);
+            if (actives.length) {
+              actives.forEach(function (id) {
+                pushFx({ k: "burst", x: b.x, y: b.y, color: skillById(id).color, n: 3 });
+              });
+            } else {
+              pushFx({ k: "burst", x: b.x, y: b.y, color: "#ffd94d", n: 4 });
+            }
             if (owner.frostLv > 0) { e.slowUntil = S.time + 1.1 + owner.frostLv * 0.35; e.slowLv = owner.frostLv; }
+            if (owner.flameLv > 0 && !e.dead) {
+              e.burnUntil = S.time + 2 + owner.flameLv * 0.4;
+              e.burnDps = owner.atk * (0.12 + owner.flameLv * 0.07);
+              e.burnOwner = owner.id;
+            }
+            if (owner.poisonLv > 0 && !e.dead) {
+              e.poisonStacks = Math.min(4 + owner.poisonLv, (S.time < e.poisonUntil ? e.poisonStacks : 0) + 1);
+              e.poisonUntil = S.time + 3;
+              e.poisonPerStack = owner.atk * (0.05 + owner.poisonLv * 0.025);
+              e.poisonOwner = owner.id;
+            }
+            if (owner.earthLv > 0) {
+              if (e.type !== "boss") e.knock = Math.min(80, e.knock + 20 + owner.earthLv * 12);
+              else e.knock = Math.min(18, e.knock + 3 + owner.earthLv * 2);
+            }
             var hitRes = damageEnemy(e, owner.atk, owner);
             pushFx({ k: "hit", owner: b.owner, crit: hitRes.crit ? 1 : 0, kill: hitRes.killed ? 1 : 0, dmg: Math.round(hitRes.dmg) });
             if (owner.boomLv > 0) explode(e.x, e.y, owner.atk, owner, e.id);
+            if (owner.tideLv > 0) tideSplash(e.x, e.y, owner.atk, owner, e.id);
+            if (owner.earthLv > 0) earthShock(e.x, e.y, owner.atk, owner, e.id);
             if (owner.chainLv > 0 && Math.random() < 0.3 + owner.chainLv * 0.06) chainLightning(e, owner.atk, owner);
+            if (owner.galeLv > 0 && !b.galeExtra && Math.random() < 0.12 + owner.galeLv * 0.06) galeExtraShot(owner, b.x);
             if (b.pierce > 0) b.pierce--; else remove = true;
             break;
           }
@@ -1833,6 +2100,25 @@
     for (var i = S.enemies.length - 1; i >= 0; i--) {
       var en = S.enemies[i];
       if (en.dead) { S.enemies.splice(i, 1); continue; }
+      if (S.time < en.burnUntil && en.burnDps > 0) {
+        en.burnAcc += dt;
+        while (en.burnAcc >= 0.5 && !en.dead) {
+          en.burnAcc -= 0.5;
+          damageEnemy(en, en.burnDps * 0.5, simPlayer(en.burnOwner), { noCrit: true, noKnock: true, quiet: true });
+        }
+        if (en.dead) { S.enemies.splice(i, 1); continue; }
+      }
+      if (en.poisonStacks > 0) {
+        if (S.time >= en.poisonUntil) { en.poisonStacks = 0; en.poisonAcc = 0; }
+        else {
+          en.poisonAcc += dt;
+          while (en.poisonAcc >= 0.5 && !en.dead) {
+            en.poisonAcc -= 0.5;
+            damageEnemy(en, en.poisonStacks * en.poisonPerStack * 0.5, simPlayer(en.poisonOwner), { noCrit: true, noKnock: true, quiet: true });
+          }
+          if (en.dead) { S.enemies.splice(i, 1); continue; }
+        }
+      }
       en.flash = Math.max(0, en.flash - dt);
       var slowed = S.time < en.slowUntil;
       var slowFactor = slowed ? Math.max(0.38, 0.78 - en.slowLv * 0.09) : 1;
@@ -1905,6 +2191,9 @@
           atk: Math.round(p.atk), fireRate: Math.round(p.fireRate * 10) / 10,
           projectiles: p.projectiles, pierce: p.pierce,
           boomLv: p.boomLv, frostLv: p.frostLv, chainLv: p.chainLv,
+          flameLv: p.flameLv, poisonLv: p.poisonLv, galeLv: p.galeLv,
+          earthLv: p.earthLv, tideLv: p.tideLv, holyLv: p.holyLv,
+          equip: sanitizeEquip(p.equip),
           crit: Math.round(p.crit * 100) / 100, kills: p.kills,
           xpMul: Math.round(p.xpMul * 100) / 100,
           skillCounts: p.skillCounts
@@ -1913,7 +2202,9 @@
       enemies: S.enemies.map(function (e) {
         return { id: e.id, type: e.type, x: Math.round(e.x), y: Math.round(e.y), r: e.r,
                  hp: Math.ceil(e.hp), maxHp: Math.ceil(e.maxHp),
-                 flash: e.flash > 0 ? 1 : 0, slowed: S.time < e.slowUntil ? 1 : 0, seed: Math.round(e.seed) };
+                 flash: e.flash > 0 ? 1 : 0, slowed: S.time < e.slowUntil ? 1 : 0, seed: Math.round(e.seed),
+                 burn: S.time < e.burnUntil ? 1 : 0,
+                 poisoned: e.poisonStacks > 0 && S.time < e.poisonUntil ? 1 : 0 };
       }),
       bullets: S.bullets.map(function (b) {
         return { id: b.id, owner: b.owner, x: Math.round(b.x), y: Math.round(b.y), vx: Math.round(b.vx), vy: Math.round(b.vy), r: b.r };
@@ -2000,6 +2291,12 @@
       case "boom": return "爆炸 Lv." + me.boomLv + "：命中時爆炸，半徑約 " + (52 + me.boomLv * 16) + "，對周圍怪物造成約 " + Math.round((0.45 + me.boomLv * 0.13) * 100) + "% 攻擊力的範圍傷害。";
       case "frost": return "冰霜 Lv." + me.frostLv + "：命中緩速怪物約 " + Math.round((1 - Math.max(0.38, 0.78 - me.frostLv * 0.09)) * 100) + "%，持續約 " + (1.1 + me.frostLv * 0.35).toFixed(1) + " 秒。";
       case "chain": return "閃電鏈 Lv." + me.chainLv + "：命中時有 " + Math.round((0.3 + me.chainLv * 0.06) * 100) + "% 機率放出閃電，跳擊附近最多 " + me.chainLv + " 隻怪物。";
+      case "flame": return "烈焰 Lv." + me.flameLv + "：命中點燃怪物約 " + (2 + me.flameLv * 0.4).toFixed(1) + " 秒，每秒燃燒約 " + Math.round((0.12 + me.flameLv * 0.07) * 100) + "% 攻擊力的傷害。";
+      case "poison": return "劇毒 Lv." + me.poisonLv + "：命中疊 1 層毒（最多 " + (4 + me.poisonLv) + " 層），每層每秒約 " + Math.round((0.05 + me.poisonLv * 0.025) * 100) + "% 攻擊力，持續 3 秒並可刷新。";
+      case "gale": return "疾風 Lv." + me.galeLv + "：子彈飛行速度 +" + Math.round(me.galeLv * 9) + "%，命中時有 " + Math.round((0.12 + me.galeLv * 0.06) * 100) + "% 機率額外射出一發。";
+      case "earth": return "大地 Lv." + me.earthLv + "：命中擊退怪物（Boss 大幅減弱），並以震波傷害周圍敵人約 " + Math.round((0.12 + me.earthLv * 0.05) * 100) + "% 攻擊力。";
+      case "tide": return "潮汐 Lv." + me.tideLv + "：命中濺射水花，半徑約 " + (58 + me.tideLv * 14) + "，對周圍敵人造成約 " + Math.round((0.30 + me.tideLv * 0.08) * 100) + "% 攻擊力的傷害。";
+      case "holy": return "聖光 Lv." + me.holyLv + "：你擊殺怪物時回復共享防線 " + (0.8 + me.holyLv * 0.7).toFixed(1) + " 點血量，不增加任何傷害。";
       case "crit": return "目前暴擊率 " + Math.round(me.crit * 100) + "%，暴擊造成 2 倍傷害並有專屬音效。";
       case "repair": return "已使用 " + count + " 次：每次立刻修復共享防線 35% 血量。";
       case "armor": return "共享防線血量上限目前 " + (snap ? snap.fenceMax : "—") + "，已加固 " + count + " 次。";
@@ -2029,7 +2326,7 @@
     var flashing = skillFlashId && performance.now() < skillFlashUntil ? skillFlashId : "";
     var sig = ids.map(function (id) { return id + "x" + counts[id]; }).join("|") +
       "#" + skillDetailId + "#" + flashing +
-      (me ? "#" + Math.round(me.atk) + "," + me.fireRate + "," + me.projectiles + "," + me.pierce + "," + me.boomLv + "," + me.frostLv + "," + me.chainLv + "," + me.crit + "," + (snap ? snap.fenceMax : 0) : "");
+      (me ? "#" + Math.round(me.atk) + "," + me.fireRate + "," + me.projectiles + "," + me.pierce + "," + me.boomLv + "," + me.frostLv + "," + me.chainLv + "," + (me.flameLv || 0) + "," + (me.poisonLv || 0) + "," + (me.galeLv || 0) + "," + (me.earthLv || 0) + "," + (me.tideLv || 0) + "," + (me.holyLv || 0) + "," + me.crit + "," + (snap ? snap.fenceMax : 0) : "");
     if (hudCache.skills === sig) return;
     hudCache.skills = sig;
 
@@ -2145,6 +2442,7 @@
       Object.keys(p.skillCounts || {}).forEach(function (k) { total += p.skillCounts[k]; });
       return '<div class="player-row"><span class="dot" style="background:' + COLORS[p.id - 1] + '"></span>' +
         '<span class="nm">' + esc(p.name) + (p.id === myId ? "（你）" : "") + "</span>" +
+        equipIconsHtml(p.equip) +
         '<span class="tag">Lv.' + p.level + " · 擊殺 " + p.kills + " · 技能 ×" + total + "</span></div>";
     }).join("");
     openScreen(
@@ -2233,6 +2531,10 @@
         burst(fx.x, FENCE_Y + 4, "#ffb03a", 8, false);
         addFloater(fx.x, FENCE_Y - 16, "-" + fx.dmg, "#ff8a7a", 15);
         sndFence();
+      }
+      else if (fx.k === "holyHeal") {
+        burst(clamp(fx.x, 36, W - 36), FENCE_Y - 6, "#ffe066", 5, false);
+        burst(clamp(fx.x, 36, W - 36), FENCE_Y - 6, "#fff7d6", 3, false);
       }
       else if (fx.k === "heal") {
         for (var j = 0; j < Math.round(24 * fxScale()); j++) {
@@ -2537,6 +2839,18 @@
       circle(x - e.r * 0.5, yy - e.r * 0.7, 3, "#c9f4ff");
       circle(x + e.r * 0.55, yy - e.r * 0.45, 2.4, "#c9f4ff");
     }
+    if (e.burn) {
+      var flick = Math.sin(now * 18 + e.seed * 7) * 2.5;
+      circle(x - e.r * 0.42, yy - e.r * 0.82 + flick * 0.4, 5.5, "rgba(255,107,53,.92)");
+      circle(x + e.r * 0.1, yy - e.r * 1.02 - flick * 0.4, 7, "rgba(255,157,92,.95)");
+      circle(x + e.r * 0.5, yy - e.r * 0.78 + flick * 0.3, 4.8, "rgba(255,209,102,.95)");
+    }
+    if (e.poisoned) {
+      var bub = Math.sin(now * 9 + e.seed * 5) * 2;
+      circle(x - e.r * 0.62, yy - e.r * 0.55 + bub, 4.2, "rgba(163,230,53,.9)");
+      circle(x + e.r * 0.66, yy - e.r * 0.3 - bub, 3.4, "rgba(132,204,22,.9)");
+      circle(x + e.r * 0.3, yy - e.r * 0.92 + bub * 0.6, 2.8, "rgba(217,249,157,.95)");
+    }
     // 血條
     var bw = Math.max(38, e.r * 1.9), pct = clamp(e.hp / e.maxHp, 0, 1);
     if (pct < 1) {
@@ -2684,14 +2998,19 @@
         seen["e" + e.id] = true;
         drawEnemy(e, pos.x, pos.y, now);
       });
-      // 子彈
+      // 子彈（顏色依持有者已啟動的屬性，多屬性時不同子彈輪流呈現各屬性色）
+      var elemColors = {};
+      snap.players.forEach(function (p) {
+        elemColors[p.id] = activeElemIds(p).map(function (id) { return skillById(id).color; });
+      });
       snap.bullets.forEach(function (b) {
         var pos = b;
         if (role === "guest") {
           var age = Math.min(0.09, (performance.now() - snapAt) / 1000);
           pos = { x: b.x + b.vx * age, y: b.y + b.vy * age };
         }
-        var c = COLORS[b.owner - 1] || "#ffd94d";
+        var ec = elemColors[b.owner] || [];
+        var c = ec.length ? ec[Math.abs(b.id) % ec.length] : (COLORS[b.owner - 1] || "#ffd94d");
         ctx.strokeStyle = c; ctx.lineWidth = b.r * 1.15; ctx.lineCap = "round";
         ctx.beginPath();
         ctx.moveTo(pos.x - b.vx * 0.022, pos.y - b.vy * 0.022);
@@ -2863,14 +3182,18 @@
         role: role, screen: screen, myId: myId, roomCode: roomCode, connecting: connecting,
         net: { routesUp: routesUp(), guestRouteIdx: guestRouteIdx, reconnecting: reconnecting },
         status: ($("statusLine") ? $("statusLine").textContent : ""),
-        players: lobbyPlayers.map(function (p) { return { id: p.id, name: p.name, online: p.online }; }),
+        equip: myEquip.slice(),
+        players: lobbyPlayers.map(function (p) { return { id: p.id, name: p.name, online: p.online, equip: sanitizeEquip(p.equip) }; }),
         snap: snap ? {
           phase: snap.phase, wave: snap.wave, kills: snap.kills,
           fenceHp: snap.fenceHp, fenceMax: snap.fenceMax,
           enemies: snap.enemies.length,
+          enemiesList: snap.enemies.map(function (e) { return { id: e.id, type: e.type, x: e.x, y: e.y, hp: e.hp, burn: !!e.burn, poisoned: !!e.poisoned, slowed: !!e.slowed }; }),
           bullets: snap.bullets.map(function (b) { return { owner: b.owner, x: b.x, y: b.y, vx: b.vx, vy: b.vy }; }),
           players: snap.players.map(function (p) {
-            return { id: p.id, name: p.name, x: p.x, level: p.level, choosing: p.choosing, online: p.online, choices: p.choices, skillCounts: p.skillCounts };
+            return { id: p.id, name: p.name, x: p.x, level: p.level, choosing: p.choosing, online: p.online, choices: p.choices, skillCounts: p.skillCounts,
+              equip: sanitizeEquip(p.equip),
+              elemLv: { boom: p.boomLv, frost: p.frostLv, chain: p.chainLv, flame: p.flameLv || 0, poison: p.poisonLv || 0, gale: p.galeLv || 0, earth: p.earthLv || 0, tide: p.tideLv || 0, holy: p.holyLv || 0 } };
           })
         } : null,
         audio: { muted: muted, ctx: audioCtx ? audioCtx.state : "none", hitSndCount: hitSndCount },
@@ -2882,6 +3205,28 @@
         }
       };
     },
+    setEquip: function (ids) {
+      myEquip = Array.isArray(ids) ? ids.filter(function (id, i) { return ELEMENT_IDS.indexOf(id) >= 0 && ids.indexOf(id) === i; }).slice(0, 3) : DEFAULT_EQUIP.slice();
+      saveEquip();
+      if (screen === "home") { var g = $("equipGrid"); if (g) g.innerHTML = equipGridHtml(); updateEquipUI();
+        Array.prototype.forEach.call(document.querySelectorAll(".equip-card"), function (card) {
+          card.addEventListener("click", function () { ensureAudio(); sndPick(); toggleEquip(card.getAttribute("data-equip")); });
+        }); }
+      return myEquip.slice();
+    },
+    pool: function (id) {
+      var p = simPlayer(id || myId);
+      return p ? skillPool(p).map(function (x) { return x.id; }) : null;
+    },
+    give: function (skillId, id) {
+      if (!S) return false;
+      var p = simPlayer(id || myId), sk = skillById(skillId);
+      if (!p || !sk) return false;
+      sk.apply(p, S);
+      p.skillCounts[sk.id] = (p.skillCounts[sk.id] || 0) + 1;
+      return true;
+    },
+    spawn: function (type) { if (S) spawnEnemy(type || "slime"); },
     solo: function () { startSolo(); },
     create: function () { createRoom(); },
     join: function (code) { joinRoom(code); },
@@ -2898,5 +3243,5 @@
   };
 })();
 </script>
-<div id="td-version" style="position:fixed;right:6px;bottom:4px;z-index:9999;font-size:10px;color:rgba(255,255,255,.45);pointer-events:none;font-family:sans-serif">v2026-12-22.1</div></body>
+<div id="td-version" style="position:fixed;right:6px;bottom:4px;z-index:9999;font-size:10px;color:rgba(255,255,255,.45);pointer-events:none;font-family:sans-serif">v2026-12-22.2</div></body>
 </html>
