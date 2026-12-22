@@ -357,6 +357,17 @@
     background: #ffd94d; color: #4a2c00; border: 1.5px solid rgba(10,26,34,.85);
     font-size: 10px; font-weight: 900; line-height: 1; pointer-events: none;
   }
+  .skill-slot .cd-shade {
+    position: absolute; left: 0; right: 0; top: 0; border-radius: 8px 8px 0 0;
+    background: rgba(4,12,18,.66); pointer-events: none; transition: height .95s linear;
+  }
+  .skill-slot .cd-num {
+    position: absolute; bottom: -7px; left: -7px; min-width: 18px; height: 16px; padding: 0 4px;
+    display: grid; place-items: center; border-radius: 999px;
+    background: #8fe388; color: #14350f; border: 1.5px solid rgba(10,26,34,.85);
+    font-size: 10px; font-weight: 900; line-height: 1; pointer-events: none;
+  }
+  .skill-slot.ready { box-shadow: 0 0 0 2px rgba(143,227,136,.95), 0 0 12px 2px rgba(143,227,136,.55); }
   .skill-slot.new { animation: skillNew 1.7s ease; }
   @keyframes skillNew {
     0%, 100% { transform: scale(1); box-shadow: 0 3px 9px rgba(0,0,0,.35); }
@@ -700,14 +711,24 @@
     sparkle: '<svg viewBox="0 0 24 24"><path d="M11 1.5 12.9 8 19.5 10l-6.6 2L11 18.5 9.1 12 2.5 10l6.6-2L11 1.5zm8.5 11.5.9 3 3 1-3 1-.9 3-.9-3-3-1 3-1 .9-3zM5.5 15l.8 2.7L9 18.5l-2.7.8L5.5 22l-.8-2.7L2 18.5l2.7-.8L5.5 15z"/></svg>'
   };
 
-  /* 技能：desc(p, S) 用該玩家目前數值產生說明；apply(p, S) 由房主執行 */
+  /* 通用強化定案（2026-12-22）：8 張全部最多 5 層，層數被砍的每層數值調升。
+     經驗結晶為總加成遞增（非複利）；緊急修復為冷卻型被動；聖光固定回復。 */
+  var XP_BONUS = [0, 30, 65, 110, 165, 230]; // 經驗結晶 Lv.0-5 總加成 %
+  function xpMulForLv(lv) { return 1 + (XP_BONUS[Math.max(0, Math.min(5, lv))] || 0) / 100; }
+  var REPAIR_CD = 20; // 緊急修復固定冷卻秒數
+  var REPAIR_PCT = [0, 10, 15, 20, 25, 30]; // 緊急修復 Lv.0-5 每次修復防線上限 %
+  function repairPct(lv) { return REPAIR_PCT[Math.max(0, Math.min(5, lv))] || 0; }
+  function holyHealAmt(lv) { return lv > 0 ? lv + 1 : 0; } // 聖光 Lv.1-5 每殺固定回復 2-6 點
+
+  /* 技能：desc(p, S) 用該玩家目前數值產生說明；apply(p, S) 由房主執行。
+     apply 在 skillCounts 累加之前呼叫，故「下一層」= 目前層數 + 1。 */
   var SKILLS = [
-    { id: "atk", name: "火力強化", icon: "sword", color: "#ff9d5c", weight: 10,
-      desc: function (p) { return "你的攻擊力 +25%（" + Math.round(p.atk) + " → " + Math.round(p.atk * 1.25) + "）"; },
-      apply: function (p) { p.atk *= 1.25; } },
-    { id: "rate", name: "連射裝置", icon: "bolt", color: "#ffd94d", weight: 10, max: 12,
-      desc: function (p) { return "你的射速 +18%（目前每秒 " + p.fireRate.toFixed(1) + " 發）"; },
-      apply: function (p) { p.fireRate *= 1.18; } },
+    { id: "atk", name: "火力強化", icon: "sword", color: "#ff9d5c", weight: 10, max: 5,
+      desc: function (p) { return "你的攻擊力 +35%（" + Math.round(p.atk) + " → " + Math.round(p.atk * 1.35) + "）"; },
+      apply: function (p) { p.atk *= 1.35; } },
+    { id: "rate", name: "連射裝置", icon: "bolt", color: "#ffd94d", weight: 10, max: 5,
+      desc: function (p) { return "你的射速 +40%（每秒 " + (+p.fireRate).toFixed(1) + " → " + (p.fireRate * 1.4).toFixed(1) + " 發）"; },
+      apply: function (p) { p.fireRate *= 1.4; } },
     { id: "multi", name: "多重射擊", icon: "triple", color: "#7bf1c8", weight: 7, max: 5,
       desc: function (p) { return "你同時直射的子彈 +1，平行往前（目前 " + p.projectiles + " 發）"; },
       apply: function (p) { p.projectiles += 1; } },
@@ -739,20 +760,35 @@
       desc: function (p) { return p.tideLv === 0 ? "你的子彈命中時水花往怪物身後傘狀濺射，傷害牠後方扇形範圍內的敵人（越遠傷害越低）" : "傘狀濺射範圍、角度與傷害提升（目前 Lv." + p.tideLv + "）"; },
       apply: function (p) { p.tideLv += 1; } },
     { id: "holy", name: "聖光彈頭", icon: "sparkle", color: "#ffe066", weight: 6, max: 5, element: true, short: "擊殺回復防線",
-      desc: function (p) { return p.holyLv === 0 ? "你擊殺怪物時回復共享防線血量（不增加傷害）" : "擊殺回復量提升（目前 Lv." + p.holyLv + "，不增加傷害）"; },
+      desc: function (p) { return p.holyLv === 0
+        ? "你擊殺怪物時回復共享防線 " + holyHealAmt(1) + " 點血量（不增加傷害）"
+        : "擊殺回復量提升至 " + holyHealAmt(p.holyLv + 1) + " 點（目前 Lv." + p.holyLv + " 回 " + holyHealAmt(p.holyLv) + " 點，不增加傷害）"; },
       apply: function (p) { p.holyLv += 1; } },
-    { id: "crit", name: "致命瞄準", icon: "target", color: "#ff8fb3", weight: 8, max: 8,
-      desc: function (p) { return "你的暴擊率 +12%，暴擊造成 2 倍傷害（目前 " + Math.round(p.crit * 100) + "%）"; },
-      apply: function (p) { p.crit = Math.min(0.9, p.crit + 0.12); } },
-    { id: "repair", name: "緊急修復", icon: "heart", color: "#8fe388", weight: 8,
-      desc: function (p, S) { return "立刻修復共享防線 35% 血量（目前 " + Math.ceil(S.fenceHp) + " / " + S.fenceMax + "）"; },
-      apply: function (p, S) { S.fenceHp = Math.min(S.fenceMax, S.fenceHp + S.fenceMax * 0.35); } },
-    { id: "armor", name: "防線加固", icon: "shield", color: "#b8c9d9", weight: 7,
-      desc: function () { return "共享防線血量上限 +25%，並修復增加的部分"; },
-      apply: function (p, S) { var add = Math.round(S.fenceMax * 0.25); S.fenceMax += add; S.fenceHp += add; } },
-    { id: "xp", name: "經驗結晶", icon: "gem", color: "#6fe3d4", weight: 6, max: 6,
-      desc: function () { return "你擊殺獲得的經驗值 +25%，更快升等"; },
-      apply: function (p) { p.xpMul *= 1.25; } }
+    { id: "crit", name: "致命瞄準", icon: "target", color: "#ff8fb3", weight: 8, max: 5,
+      desc: function (p) { return "你的暴擊率 +18%，暴擊造成 2 倍傷害（目前 " + Math.round(p.crit * 100) + "% → " + Math.round(Math.min(0.9, p.crit + 0.18) * 100) + "%）"; },
+      apply: function (p) { p.crit = Math.min(0.9, p.crit + 0.18); } },
+    { id: "repair", name: "緊急修復", icon: "heart", color: "#8fe388", weight: 8, max: 5,
+      desc: function (p) {
+        var cur = (p.skillCounts && p.skillCounts.repair) || p.repairLv || 0;
+        return cur === 0
+          ? "被動：每 " + REPAIR_CD + " 秒自動修復共享防線 " + repairPct(1) + "% 血量（冷卻完成且防線受傷時觸發，滿血不浪費）"
+          : "緊急修復升級：每 " + REPAIR_CD + " 秒自動修復量 " + repairPct(cur) + "% → " + repairPct(cur + 1) + "%（目前 Lv." + cur + "）";
+      },
+      apply: function (p) {
+        var next = ((p.skillCounts && p.skillCounts.repair) || 0) + 1;
+        p.repairLv = next;
+        if (next === 1) p.repairCd = REPAIR_CD; // 首次選到開始冷卻；升級不重置冷卻
+      } },
+    { id: "armor", name: "防線加固", icon: "shield", color: "#b8c9d9", weight: 7, max: 5,
+      desc: function (p, S) { return "共享防線血量上限 +40%" + (S && S.fenceMax ? "（" + S.fenceMax + " → " + (S.fenceMax + Math.round(S.fenceMax * 0.4)) + "）" : "") + "，並修復增加的部分"; },
+      apply: function (p, S) { var add = Math.round(S.fenceMax * 0.4); S.fenceMax += add; S.fenceHp += add; } },
+    { id: "xp", name: "經驗結晶", icon: "gem", color: "#6fe3d4", weight: 6, max: 5,
+      desc: function (p) {
+        var cur = Math.min(4, (p.skillCounts && p.skillCounts.xp) || 0);
+        return "你擊殺獲得的經驗值總加成提升至 +" + XP_BONUS[cur + 1] + "%（" + xpMulForLv(cur + 1).toFixed(2) + " 倍" +
+          (cur > 0 ? "，目前 +" + XP_BONUS[cur] + "%" : "") + "），更快升等";
+      },
+      apply: function (p) { p.xpMul = xpMulForLv(((p.skillCounts && p.skillCounts.xp) || 0) + 1); } }
   ];
   function skillById(id) { for (var i = 0; i < SKILLS.length; i++) if (SKILLS[i].id === id) return SKILLS[i]; return null; }
 
@@ -889,6 +925,7 @@
       boomLv: 0, frostLv: 0, chainLv: 0,
       flameLv: 0, poisonLv: 0, galeLv: 0, earthLv: 0, tideLv: 0, holyLv: 0,
       equip: sanitizeEquip(equip), crit: 0.05, xpMul: 1,
+      repairLv: 0, repairCd: 0, // 緊急修復等級與冷卻剩餘秒數（0 = 冷卻完成，待防線受傷觸發）
       kills: 0, skillCounts: {}
     };
   }
@@ -1470,7 +1507,7 @@
           r1(p.atk), r3(p.fireRate), p.projectiles, p.pierce, p.boomLv, p.frostLv, p.chainLv,
           r3(p.crit), p.kills, r3(p.xpMul), p.skillCounts,
           p.flameLv || 0, p.poisonLv || 0, p.galeLv || 0, p.earthLv || 0, p.tideLv || 0, p.holyLv || 0,
-          sanitizeEquip(p.equip)];
+          sanitizeEquip(p.equip), p.repairLv || 0, r1(p.repairCd || 0)];
       }),
       en: s.enemies.map(function (e) {
         return [e.id, ENEMY_ORDER.indexOf(e.type), Math.round(e.x), Math.round(e.y), e.r,
@@ -1498,7 +1535,8 @@
           chainLv: a[19], crit: a[20], kills: a[21], xpMul: a[22], skillCounts: a[23] || {},
           flameLv: a[24] || 0, poisonLv: a[25] || 0, galeLv: a[26] || 0,
           earthLv: a[27] || 0, tideLv: a[28] || 0, holyLv: a[29] || 0,
-          equip: sanitizeEquip(a[30]) };
+          equip: sanitizeEquip(a[30]),
+          repairLv: a[31] || ((a[23] && a[23].repair) || 0), repairCd: a[32] || 0 };
       }),
       enemies: (c.en || []).map(function (a) {
         return { id: a[0], type: ENEMY_ORDER[a[1]] || "slime", x: a[2], y: a[3], r: a[4],
@@ -1834,8 +1872,8 @@
     while (count > 0 && pool.length) {
       var total = 0;
       var weights = pool.map(function (s) {
+        // 緊急修復已改冷卻型被動，價值與當下防線血量無關，不再依血高降權
         var w = s.weight;
-        if (s.id === "repair" && S.fenceHp > S.fenceMax * 0.85) w *= 0.25;
         total += w; return w;
       });
       var roll = Math.random() * total, idx = 0;
@@ -1863,7 +1901,7 @@
     p.skillCounts[s.id] = (p.skillCounts[s.id] || 0) + 1;
     p.pending = Math.max(0, p.pending - 1);
     pushFx({ k: "floater", x: p.x, y: TURRET_ROWS[p.id - 1] - 80, text: s.name + "！", color: COLORS[p.id - 1], size: 18 });
-    if (s.id === "repair" || s.id === "armor") pushFx({ k: "heal" });
+    if (s.id === "armor") pushFx({ k: "heal" }); // 緊急修復改冷卻被動，選到當下不立刻修復
     if (p.pending > 0) {
       p.choices = pickChoices(p); // 還在選技能狀態，換下一組三選一
     } else {
@@ -1887,7 +1925,8 @@
     e.dead = true; S.kills++;
     if (owner) owner.kills++;
     if (owner && owner.holyLv > 0 && S.fenceHp > 0 && S.phase === "playing") {
-      var heal = Math.min(S.fenceMax - S.fenceHp, 0.8 + owner.holyLv * 0.7);
+      // 聖光固定回復 2-6 點，擊殺 Boss 無額外回復
+      var heal = Math.min(S.fenceMax - S.fenceHp, holyHealAmt(owner.holyLv));
       if (heal > 0) {
         S.fenceHp += heal;
         pushFx({ k: "holyHeal", x: e.x });
@@ -2078,6 +2117,20 @@
       }
     }
 
+    // 緊急修復（冷卻型被動）：每位選了的玩家各自冷卻 20 秒，
+    // 冷卻完成且防線有損傷（缺血 >= 1）時自動觸發；滿血時保持就緒不浪費，
+    // 等受傷後立刻觸發。選技能中也照常計時/觸發。
+    S.players.forEach(function (p) {
+      if (!p.repairLv) return;
+      if (p.repairCd > 0) p.repairCd = Math.max(0, p.repairCd - dt);
+      if (p.repairCd <= 0 && S.fenceHp > 0 && S.fenceMax - S.fenceHp >= 1) {
+        var healAmt = Math.min(S.fenceMax - S.fenceHp, S.fenceMax * repairPct(p.repairLv) / 100);
+        S.fenceHp += healAmt;
+        p.repairCd = REPAIR_CD;
+        pushFx({ k: "heal", amt: Math.round(healAmt), x: clamp(p.x, 70, W - 70), name: p.name });
+      }
+    });
+
     // 玩家砲台：砲管永遠朝正前方，持續直射（選技能時只停自己的砲台）
     S.players.forEach(function (p) {
       p.x += (p.targetX - p.x) * Math.min(1, dt * 14);
@@ -2243,6 +2296,7 @@
           equip: sanitizeEquip(p.equip),
           crit: Math.round(p.crit * 100) / 100, kills: p.kills,
           xpMul: Math.round(p.xpMul * 100) / 100,
+          repairLv: p.repairLv || 0, repairCd: Math.round((p.repairCd || 0) * 10) / 10,
           skillCounts: p.skillCounts
         };
       }),
@@ -2343,11 +2397,15 @@
       case "gale": return "疾風 Lv." + me.galeLv + "：子彈飛行速度 +" + Math.round(me.galeLv * 9) + "%，命中時有 " + Math.round((0.12 + me.galeLv * 0.06) * 100) + "% 機率額外射出一發。";
       case "earth": return "大地 Lv." + me.earthLv + "：怪物接近防線 1/3 範圍內擊退大幅增強，命中擊退約 " + earthPushPx(me.earthLv, true) + " 距離並短暫定身（Boss 大幅減弱但仍會被推開），強震波推開周圍敵人並造成約 " + Math.round((0.16 + me.earthLv * 0.06) * 100) + "% 攻擊力，卡在防線門口也會被推離並打斷攻擊；較遠處只有約 " + earthPushPx(me.earthLv, false) + " 距離的小幅擊退與弱震波。";
       case "tide": return "潮汐 Lv." + me.tideLv + "：命中時水花往怪物身後傘狀濺射，扇形約 " + (tideHalfDeg(me.tideLv) * 2) + " 度、射程約 " + tideRange(me.tideLv) + "，對扇形內敵人造成約 " + Math.round((0.38 + me.tideLv * 0.09) * 100) + "% 攻擊力（越遠越低），身前與角度外不受傷。";
-      case "holy": return "聖光 Lv." + me.holyLv + "：你擊殺怪物時回復共享防線 " + (0.8 + me.holyLv * 0.7).toFixed(1) + " 點血量，不增加任何傷害。";
+      case "holy": return "聖光 Lv." + me.holyLv + "：你擊殺怪物時回復共享防線 " + holyHealAmt(me.holyLv) + " 點血量，不增加任何傷害。";
       case "crit": return "目前暴擊率 " + Math.round(me.crit * 100) + "%，暴擊造成 2 倍傷害並有專屬音效。";
-      case "repair": return "已使用 " + count + " 次：每次立刻修復共享防線 35% 血量。";
-      case "armor": return "共享防線血量上限目前 " + (snap ? snap.fenceMax : "—") + "，已加固 " + count + " 次。";
-      case "xp": return "你擊殺獲得的經驗值目前為 " + Math.round((me.xpMul || Math.pow(1.25, count)) * 100) + "%，升等更快。";
+      case "repair": {
+        var rLv = me.repairLv || count, rCd = me.repairCd || 0;
+        return "緊急修復 Lv." + rLv + "：每 " + REPAIR_CD + " 秒自動修復共享防線 " + repairPct(rLv) + "% 血量。" +
+          (rCd > 0 ? "冷卻剩餘約 " + Math.ceil(rCd) + " 秒。" : "冷卻已完成，防線受傷時立即觸發（滿血不浪費）。");
+      }
+      case "armor": return "共享防線血量上限目前 " + (snap ? snap.fenceMax : "—") + "，已加固 " + count + " / 5 層（每層上限 +40% 並修復增加的部分）。";
+      case "xp": return "經驗結晶 Lv." + count + "：你擊殺獲得的經驗值總加成 +" + (XP_BONUS[count] || 0) + "%（" + xpMulForLv(count).toFixed(2) + " 倍），升等更快。";
       default: return "";
     }
   }
@@ -2373,7 +2431,8 @@
     var flashing = skillFlashId && performance.now() < skillFlashUntil ? skillFlashId : "";
     var sig = ids.map(function (id) { return id + "x" + counts[id]; }).join("|") +
       "#" + skillDetailId + "#" + flashing +
-      (me ? "#" + Math.round(me.atk) + "," + me.fireRate + "," + me.projectiles + "," + me.pierce + "," + me.boomLv + "," + me.frostLv + "," + me.chainLv + "," + (me.flameLv || 0) + "," + (me.poisonLv || 0) + "," + (me.galeLv || 0) + "," + (me.earthLv || 0) + "," + (me.tideLv || 0) + "," + (me.holyLv || 0) + "," + me.crit + "," + (snap ? snap.fenceMax : 0) : "");
+      (me ? "#" + Math.round(me.atk) + "," + me.fireRate + "," + me.projectiles + "," + me.pierce + "," + me.boomLv + "," + me.frostLv + "," + me.chainLv + "," + (me.flameLv || 0) + "," + (me.poisonLv || 0) + "," + (me.galeLv || 0) + "," + (me.earthLv || 0) + "," + (me.tideLv || 0) + "," + (me.holyLv || 0) + "," + me.crit + "," + (snap ? snap.fenceMax : 0) +
+        "," + (me.repairLv || 0) + "," + Math.ceil(me.repairCd || 0) + "," + (me.xpMul || 1) : "");
     if (hudCache.skills === sig) return;
     hudCache.skills = sig;
 
@@ -2385,10 +2444,23 @@
     }
     el.skillBar.innerHTML = ids.map(function (id) {
       var s = skillById(id), rar = skillRarity(id), n = counts[id];
-      return '<button class="skill-slot' + (id === skillDetailId ? " sel" : "") + (id === flashing ? " new" : "") +
+      var cdHtml = "", cdClass = "", cdLabel = "";
+      if (id === "repair" && me && (me.repairLv || n) > 0) {
+        var cd = Math.max(0, me.repairCd || 0);
+        if (cd > 0) {
+          // 冷卻遮罩：由上往下覆蓋剩餘比例，左下角顯示剩餘秒數
+          cdHtml = '<span class="cd-shade" style="height:' + Math.round(cd / REPAIR_CD * 100) + '%"></span>' +
+            '<span class="cd-num">' + Math.ceil(cd) + "</span>";
+          cdLabel = "，冷卻剩餘 " + Math.ceil(cd) + " 秒";
+        } else {
+          cdClass = " ready"; // 冷卻完成待觸發：綠色光圈
+          cdLabel = "，冷卻完成，防線受傷時自動修復";
+        }
+      }
+      return '<button class="skill-slot' + (id === skillDetailId ? " sel" : "") + (id === flashing ? " new" : "") + cdClass +
         '" type="button" data-skill="' + id + '" style="--accent:' + s.color + ";--rarity:" + rar.color + '"' +
-        ' aria-label="' + esc(s.name) + "（" + rar.label + "）已擁有 " + n + ' 層，點看詳情" title="' + esc(s.name) + " ×" + n + '">' +
-        ICONS[s.icon] +
+        ' aria-label="' + esc(s.name) + "（" + rar.label + "）已擁有 " + n + " 層" + cdLabel + '，點看詳情" title="' + esc(s.name) + " ×" + n + cdLabel + '">' +
+        ICONS[s.icon] + cdHtml +
         (n > 1 ? '<span class="stack-badge">×' + n + "</span>" : "") +
         "</button>";
     }).join("");
@@ -2619,6 +2691,10 @@
         for (var j = 0; j < Math.round(24 * fxScale()); j++) {
           particles.push({ x: rand(36, W - 36), y: FENCE_Y + rand(-4, 16), vx: rand(-14, 14), vy: rand(-85, -45),
                            life: rand(0.6, 1.1), maxLife: 1.1, size: rand(2.5, 5), color: "#8fe388", grav: -60 });
+        }
+        if (fx.amt) { // 緊急修復自動觸發：防線上方顯示回復數字
+          addFloater(clamp(fx.x || W / 2, 70, W - 70), FENCE_Y - 30,
+            "緊急修復 +" + fx.amt, "#8fe388", 17);
         }
       }
     });
@@ -3336,6 +3412,8 @@
           bullets: snap.bullets.map(function (b) { return { owner: b.owner, x: b.x, y: b.y, vx: b.vx, vy: b.vy }; }),
           players: snap.players.map(function (p) {
             return { id: p.id, name: p.name, x: p.x, level: p.level, choosing: p.choosing, online: p.online, choices: p.choices, skillCounts: p.skillCounts,
+              atk: p.atk, fireRate: p.fireRate, crit: p.crit, xpMul: p.xpMul,
+              repairLv: p.repairLv || 0, repairCd: p.repairCd || 0,
               equip: sanitizeEquip(p.equip),
               elemLv: { boom: p.boomLv, frost: p.frostLv, chain: p.chainLv, flame: p.flameLv || 0, poison: p.poisonLv || 0, gale: p.galeLv || 0, earth: p.earthLv || 0, tide: p.tideLv || 0, holy: p.holyLv || 0 } };
           })
@@ -3383,9 +3461,11 @@
     },
     win: function () { if (S) endRun(true); },
     setWaveTime: function (t) { if (S) S.time = t; },
-    damageFence: function (n) { if (S) { S.fenceHp -= (n || 9999); if (S.fenceHp <= 0) { S.fenceHp = 0; endRun(false); } } }
+    damageFence: function (n) { if (S) { S.fenceHp -= (n || 9999); if (S.fenceHp <= 0) { S.fenceHp = 0; endRun(false); } } },
+    setFence: function (hp, max) { if (S) { if (max) S.fenceMax = max; S.fenceHp = Math.max(0, Math.min(S.fenceMax, hp)); } },
+    setRepairCd: function (sec, id) { var p = simPlayer(id || myId); if (p) p.repairCd = Math.max(0, sec || 0); }
   };
 })();
 </script>
-<div id="td-version" style="position:fixed;right:6px;bottom:4px;z-index:9999;font-size:10px;color:rgba(255,255,255,.45);pointer-events:none;font-family:sans-serif">v2026-12-22.4</div></body>
+<div id="td-version" style="position:fixed;right:6px;bottom:4px;z-index:9999;font-size:10px;color:rgba(255,255,255,.45);pointer-events:none;font-family:sans-serif">v2026-12-22.5</div></body>
 </html>
