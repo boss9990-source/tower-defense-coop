@@ -732,11 +732,11 @@
     { id: "gale", name: "疾風彈頭", icon: "wind", color: "#2dd4bf", weight: 7, max: 5, element: true, short: "彈速提升＋連射",
       desc: function (p) { return p.galeLv === 0 ? "你的子彈飛行速度提升，命中時有機率額外射出一發" : "子彈更快、額外射擊機率提升（目前 Lv." + p.galeLv + "）"; },
       apply: function (p) { p.galeLv += 1; } },
-    { id: "earth", name: "大地彈頭", icon: "mountain", color: "#d4a373", weight: 7, max: 5, element: true, short: "命中擊退震波",
-      desc: function (p) { return p.earthLv === 0 ? "你的子彈命中會擊退怪物，並震傷周圍敵人" : "擊退距離與震波傷害提升（目前 Lv." + p.earthLv + "）"; },
+    { id: "earth", name: "大地彈頭", icon: "mountain", color: "#d4a373", weight: 7, max: 5, element: true, short: "近防線強力擊退",
+      desc: function (p) { return p.earthLv === 0 ? "怪物接近防線 1/3 範圍內時，你的子彈命中會強力擊退並短暫定身，震波推開周圍敵人，卡在門口也會被推離並打斷攻擊；較遠處只有小幅擊退" : "怪物接近防線 1/3 範圍內的擊退距離、定身與震波提升（目前 Lv." + p.earthLv + "）"; },
       apply: function (p) { p.earthLv += 1; } },
-    { id: "tide", name: "潮汐彈頭", icon: "waves", color: "#38bdf8", weight: 7, max: 5, element: true, short: "大範圍水花濺射",
-      desc: function (p) { return p.tideLv === 0 ? "你的子彈命中時濺射水花，傷害大範圍周圍敵人" : "濺射範圍與傷害提升（目前 Lv." + p.tideLv + "）"; },
+    { id: "tide", name: "潮汐彈頭", icon: "waves", color: "#38bdf8", weight: 7, max: 5, element: true, short: "身後傘狀濺射",
+      desc: function (p) { return p.tideLv === 0 ? "你的子彈命中時水花往怪物身後傘狀濺射，傷害牠後方扇形範圍內的敵人（越遠傷害越低）" : "傘狀濺射範圍、角度與傷害提升（目前 Lv." + p.tideLv + "）"; },
       apply: function (p) { p.tideLv += 1; } },
     { id: "holy", name: "聖光彈頭", icon: "sparkle", color: "#ffe066", weight: 6, max: 5, element: true, short: "擊殺回復防線",
       desc: function (p) { return p.holyLv === 0 ? "你擊殺怪物時回復共享防線血量（不增加傷害）" : "擊殺回復量提升（目前 Lv." + p.holyLv + "，不增加傷害）"; },
@@ -876,7 +876,7 @@
   var netFxQueue = [];           // 房主累積待廣播的特效/音效事件（本地每幀消耗，客人 12Hz 收到完整一批）
 
   /* 本地特效（每台裝置各自渲染，不同步粒子本身） */
-  var particles = [], floaters = [], boltsFx = [], ringsFx = [];
+  var particles = [], floaters = [], boltsFx = [], ringsFx = [], fansFx = [], quakesFx = [];
   var renderPos = {}; // id -> {x,y} 客人插值用
 
   function newPlayer(id, name, equip) {
@@ -1725,7 +1725,7 @@
     snap = null; renderPos = {}; endShownFor = ""; skillSheetKey = "";
     skillDetailId = ""; prevSkillCounts = null; skillFlashId = ""; netFxQueue = [];
     hudCache = {};
-    particles = []; floaters = []; boltsFx = []; ringsFx = [];
+    particles = []; floaters = []; boltsFx = []; ringsFx = []; fansFx = []; quakesFx = [];
     myTargetX = simPlayer(myId) ? simPlayer(myId).x : W / 2;
     myRenderX = myTargetX; lastMoveX = -1;
     if (role === "host") broadcast({ t: "start", players: lobbyPlayers });
@@ -1778,7 +1778,7 @@
       atkCd: rand(0.2, 0.7), flash: 0, slowUntil: 0, slowLv: 0,
       burnUntil: 0, burnDps: 0, burnOwner: 0, burnAcc: 0,
       poisonStacks: 0, poisonUntil: 0, poisonPerStack: 0, poisonOwner: 0, poisonAcc: 0,
-      seed: Math.random() * 100, knock: 0, dead: false
+      seed: Math.random() * 100, knock: 0, stunUntil: 0, earthKbUntil: 0, dead: false
     });
   }
   function chooseType() {
@@ -1878,7 +1878,7 @@
     var dmg = rawDmg * (crit ? 2 : 1) * rand(0.92, 1.08);
     e.hp -= dmg;
     if (!opts.quiet) e.flash = 0.09;
-    if (!opts.noKnock && e.type !== "boss") e.knock = Math.min(44, e.knock + 24);
+    if (!opts.noKnock && e.type !== "boss") e.knock = Math.max(e.knock, Math.min(44, e.knock + 24));
     if (!opts.quiet) pushFx({ k: "floater", x: e.x, y: e.y - e.r - 4, text: (crit ? "暴擊 " : "") + fmtNum(dmg), color: crit ? "#ffb03a" : "#ffffff", size: crit ? 20 : 14 });
     if (e.hp <= 0 && !e.dead) killEnemy(e, owner);
     return { crit: !!crit, dmg: dmg, killed: e.dead };
@@ -1927,27 +1927,74 @@
       }
     });
   }
+  /* 潮汐：命中時水花往怪物「身後」（遠離砲台＝畫面上方）傘狀扇形濺射，
+     與爆炸的圓形範圍明確區隔：身前、身側與扇形角度外的敵人不受傷，
+     扇形內依距離衰減。升級加長射程、張開角度、提高濺射傷害。 */
+  function tideRange(lv) { return 95 + lv * 18; }
+  function tideHalfDeg(lv) { return 47 + lv * 4; } // 全角 Lv.1 約 102 度 → Lv.5 約 134 度
   function tideSplash(x, y, baseDmg, owner, excludeId) {
-    var radius = 58 + owner.tideLv * 14; // 比爆炸更寬、傷害較低
-    pushFx({ k: "ring", x: x, y: y, maxR: radius, color: "#38bdf8" });
-    pushFx({ k: "burst", x: x, y: y, color: "#7dd3fc", n: 10 });
-    var splash = baseDmg * (0.30 + owner.tideLv * 0.08);
+    var range = tideRange(owner.tideLv);
+    var half = tideHalfDeg(owner.tideLv) * Math.PI / 180;
+    var cosHalf = Math.cos(half);
+    pushFx({ k: "tide", x: x, y: y, range: range, half: Math.round(half * 100) / 100, lv: owner.tideLv });
+    var splash = baseDmg * (0.38 + owner.tideLv * 0.09);
     S.enemies.forEach(function (e) {
       if (e.dead || e.id === excludeId) return;
-      if (dist2(x, y, e.x, e.y) < Math.pow(radius + e.r * 0.6, 2)) {
-        damageEnemy(e, splash, owner, { noCrit: true, noKnock: true });
-      }
+      var dx = e.x - x, dy = e.y - y;
+      var d = Math.sqrt(dx * dx + dy * dy);
+      if (d > range + e.r * 0.6) return;
+      // 扇形軸心朝正上方 (0,-1)：cos 值 = -dy/d，低於 cos(半角) 即在角度外
+      if (d > 1 && (-dy / d) < cosHalf) return;
+      var falloff = 1 - 0.45 * Math.min(1, d / range);
+      damageEnemy(e, splash * falloff, owner, { noCrit: true, noKnock: true });
     });
   }
+  /* 大地：瞬間推開＋打斷，與冰霜的持續緩速區隔。
+     範圍限制（使用者定案）：只有怪物進入距離防線最近 1/3 區域
+     （前緣越過 EARTH_ZONE_Y）才觸發加大擊退＋定身＋強震波；
+     還在較遠 2/3 區域時只有小幅擊退，不在遠處把怪推太遠。
+     擊退 = 立即位移 + 擊退速度（怪物更新時無論是否卡在防線門口都套用），
+     門口怪物屬近區，必被推離防線且攻擊節奏重置。
+     同一隻怪物 0.6 秒內不重複吃大地擊退/定身，避免多重射擊永久鎖死；
+     Boss 擊退與定身大幅減弱但不完全無效。 */
+  var EARTH_KNOCK_DECAY = 320;
+  var EARTH_ZONE_Y = FENCE_Y * 2 / 3; // 近防線 1/3 區界線（約 y=397）
+  var EARTH_FAR_SCALE = 0.4; // 遠區擊退/定身/震波弱化倍率
+  function earthNearZoneY(y, r) { return y + (r || 0) >= EARTH_ZONE_Y; }
+  function earthPushPx(lv, near) { // 直接命中的總推開距離（立即位移 + 速度衰減位移）估計
+    var scale = near === false ? EARTH_FAR_SCALE : 1;
+    var v = (130 + lv * 38) * scale;
+    return Math.round((10 + lv * 4) * scale + v * v / (2 * EARTH_KNOCK_DECAY));
+  }
+  function applyEarthKnock(e, owner, direct) {
+    if (e.dead || S.time < (e.earthKbUntil || 0)) return;
+    var lv = owner.earthLv;
+    var boss = e.type === "boss";
+    var near = earthNearZoneY(e.y, e.r);
+    e.earthKbUntil = S.time + 0.6;
+    var power = direct ? 130 + lv * 38 : 80 + lv * 22;
+    var shove = direct ? 10 + lv * 4 : 5 + lv * 2;
+    var stun = direct ? 0.22 + lv * 0.06 : 0.12 + lv * 0.03;
+    if (!near) { power *= EARTH_FAR_SCALE; shove *= EARTH_FAR_SCALE; stun *= EARTH_FAR_SCALE; }
+    if (boss) { power *= 0.3; shove = Math.max(3, shove * 0.35); stun *= 0.45; }
+    var atFence = e.y + e.r >= FENCE_Y - 2;
+    e.y -= shove; // 立即推離，門口怪物也立刻離開防線
+    e.knock = Math.max(e.knock, power);
+    e.stunUntil = Math.max(e.stunUntil || 0, S.time + stun);
+    if (atFence) e.atkCd = Math.max(e.atkCd, 0.75 + lv * 0.08); // 打斷攻擊節奏
+  }
   function earthShock(x, y, baseDmg, owner, excludeId) {
-    var radius = 36 + owner.earthLv * 10;
-    pushFx({ k: "ring", x: x, y: y, maxR: radius, color: "#d4a373" });
-    pushFx({ k: "burst", x: x, y: y, color: "#c99a68", n: 7 });
-    var splash = baseDmg * (0.12 + owner.earthLv * 0.05);
+    // 震波同理：命中點在近防線 1/3 區才有強震波，遠處半徑/傷害/震屏弱化；
+    // 每隻被波及的怪物再依自身位置判定擊退強弱（applyEarthKnock 內處理）
+    var near = earthNearZoneY(y, 0);
+    var radius = (44 + owner.earthLv * 12) * (near ? 1 : 0.6);
+    pushFx({ k: "quake", x: x, y: y, maxR: Math.round(radius), lv: owner.earthLv });
+    pushFx({ k: "shake", v: (2 + owner.earthLv * 0.6) * (near ? 1 : 0.4) });
+    var splash = baseDmg * (0.16 + owner.earthLv * 0.06) * (near ? 1 : 0.55);
     S.enemies.forEach(function (e) {
       if (e.dead || e.id === excludeId) return;
       if (dist2(x, y, e.x, e.y) < Math.pow(radius + e.r * 0.6, 2)) {
-        if (e.type !== "boss") e.knock = Math.min(80, e.knock + 16 + owner.earthLv * 7);
+        applyEarthKnock(e, owner, false);
         damageEnemy(e, splash, owner, { noCrit: true, noKnock: true });
       }
     });
@@ -2077,10 +2124,7 @@
               e.poisonPerStack = owner.atk * (0.05 + owner.poisonLv * 0.025);
               e.poisonOwner = owner.id;
             }
-            if (owner.earthLv > 0) {
-              if (e.type !== "boss") e.knock = Math.min(80, e.knock + 20 + owner.earthLv * 12);
-              else e.knock = Math.min(18, e.knock + 3 + owner.earthLv * 2);
-            }
+            if (owner.earthLv > 0) applyEarthKnock(e, owner, true);
             var hitRes = damageEnemy(e, owner.atk, owner);
             pushFx({ k: "hit", owner: b.owner, crit: hitRes.crit ? 1 : 0, kill: hitRes.killed ? 1 : 0, dmg: Math.round(hitRes.dmg) });
             if (owner.boomLv > 0) explode(e.x, e.y, owner.atk, owner, e.id);
@@ -2122,14 +2166,17 @@
       en.flash = Math.max(0, en.flash - dt);
       var slowed = S.time < en.slowUntil;
       var slowFactor = slowed ? Math.max(0.38, 0.78 - en.slowLv * 0.09) : 1;
+      var stunned = S.time < (en.stunUntil || 0);
+      // 擊退無論是否卡在防線門口都先套用：門口怪物被大地推開後離開防線，
+      // 不再被 else 分支釘死在門口（舊版擊退在門口失效的原因）
+      if (en.knock > 0) { en.y -= en.knock * dt; en.knock = Math.max(0, en.knock - dt * EARTH_KNOCK_DECAY); }
       if (en.y + en.r < FENCE_Y - 2) {
-        en.y += en.speed * slowFactor * dt;
-        if (en.knock > 0) { en.y -= en.knock * dt; en.knock = Math.max(0, en.knock - dt * 190); }
-        if (en.type === "bat") en.x += Math.sin(S.time * 5 + en.seed) * 46 * dt;
+        if (!stunned) en.y += en.speed * slowFactor * dt;
+        if (en.type === "bat" && !stunned) en.x += Math.sin(S.time * 5 + en.seed) * 46 * dt;
         en.x = clamp(en.x, LANE_L + en.r * 0.7, LANE_R - en.r * 0.7);
       } else {
         en.y = FENCE_Y - en.r;
-        en.atkCd -= dt * slowFactor;
+        if (!stunned) en.atkCd -= dt * slowFactor;
         if (en.atkCd <= 0) {
           en.atkCd = 0.95;
           S.fenceHp -= en.dmg;
@@ -2294,8 +2341,8 @@
       case "flame": return "烈焰 Lv." + me.flameLv + "：命中點燃怪物約 " + (2 + me.flameLv * 0.4).toFixed(1) + " 秒，每秒燃燒約 " + Math.round((0.12 + me.flameLv * 0.07) * 100) + "% 攻擊力的傷害。";
       case "poison": return "劇毒 Lv." + me.poisonLv + "：命中疊 1 層毒（最多 " + (4 + me.poisonLv) + " 層），每層每秒約 " + Math.round((0.05 + me.poisonLv * 0.025) * 100) + "% 攻擊力，持續 3 秒並可刷新。";
       case "gale": return "疾風 Lv." + me.galeLv + "：子彈飛行速度 +" + Math.round(me.galeLv * 9) + "%，命中時有 " + Math.round((0.12 + me.galeLv * 0.06) * 100) + "% 機率額外射出一發。";
-      case "earth": return "大地 Lv." + me.earthLv + "：命中擊退怪物（Boss 大幅減弱），並以震波傷害周圍敵人約 " + Math.round((0.12 + me.earthLv * 0.05) * 100) + "% 攻擊力。";
-      case "tide": return "潮汐 Lv." + me.tideLv + "：命中濺射水花，半徑約 " + (58 + me.tideLv * 14) + "，對周圍敵人造成約 " + Math.round((0.30 + me.tideLv * 0.08) * 100) + "% 攻擊力的傷害。";
+      case "earth": return "大地 Lv." + me.earthLv + "：怪物接近防線 1/3 範圍內擊退大幅增強，命中擊退約 " + earthPushPx(me.earthLv, true) + " 距離並短暫定身（Boss 大幅減弱但仍會被推開），強震波推開周圍敵人並造成約 " + Math.round((0.16 + me.earthLv * 0.06) * 100) + "% 攻擊力，卡在防線門口也會被推離並打斷攻擊；較遠處只有約 " + earthPushPx(me.earthLv, false) + " 距離的小幅擊退與弱震波。";
+      case "tide": return "潮汐 Lv." + me.tideLv + "：命中時水花往怪物身後傘狀濺射，扇形約 " + (tideHalfDeg(me.tideLv) * 2) + " 度、射程約 " + tideRange(me.tideLv) + "，對扇形內敵人造成約 " + Math.round((0.38 + me.tideLv * 0.09) * 100) + "% 攻擊力（越遠越低），身前與角度外不受傷。";
       case "holy": return "聖光 Lv." + me.holyLv + "：你擊殺怪物時回復共享防線 " + (0.8 + me.holyLv * 0.7).toFixed(1) + " 點血量，不增加任何傷害。";
       case "crit": return "目前暴擊率 " + Math.round(me.crit * 100) + "%，暴擊造成 2 倍傷害並有專屬音效。";
       case "repair": return "已使用 " + count + " 次：每次立刻修復共享防線 35% 血量。";
@@ -2514,6 +2561,38 @@
       if (fx.k === "burst") burst(fx.x, fx.y, fx.color, fx.n || 10, fx.big);
       else if (fx.k === "floater") addFloater(fx.x, fx.y, fx.text, fx.color, fx.size);
       else if (fx.k === "ring") ringsFx.push({ x: fx.x, y: fx.y, r: 8, maxR: fx.maxR, life: 0.32, maxLife: 0.32, color: fx.color });
+      else if (fx.k === "tide") {
+        // 傘狀水花：扇形水幕往怪物身後（上方）展開 + 水滴沿扇形弧線噴濺
+        fansFx.push({ x: fx.x, y: fx.y, r: 10, maxR: fx.range, half: fx.half, life: 0.36, maxLife: 0.36 });
+        var drops = Math.round((16 + (fx.lv || 1) * 4) * fxScale());
+        for (var di = 0; di < drops && particles.length <= 360; di++) {
+          var da = -Math.PI / 2 + rand(-fx.half, fx.half);
+          var dsp = rand(0.55, 1.05) * fx.range * 2.1;
+          particles.push({
+            x: fx.x, y: fx.y, vx: Math.cos(da) * dsp, vy: Math.sin(da) * dsp,
+            life: rand(0.32, 0.55), maxLife: 0.55,
+            size: rand(2, 4.2), color: di % 3 === 0 ? "#e0f2fe" : di % 3 === 1 ? "#38bdf8" : "#7dd3fc", grav: 430
+          });
+        }
+      }
+      else if (fx.k === "quake") {
+        // 大地震波：地面裂紋放射 + 扁平衝擊波 + 碎石往上噴
+        var cracks = [];
+        var crackN = 6 + (fx.lv || 1);
+        for (var ci = 0; ci < crackN; ci++) {
+          cracks.push({ a: (ci / crackN) * Math.PI * 2 + rand(-0.25, 0.25), len: rand(0.55, 1.05), bend: rand(-0.35, 0.35) });
+        }
+        quakesFx.push({ x: fx.x, y: fx.y, r: 8, maxR: fx.maxR, life: 0.42, maxLife: 0.42, cracks: cracks });
+        var rocks = Math.round((9 + (fx.lv || 1) * 2) * fxScale());
+        for (var ri = 0; ri < rocks && particles.length <= 360; ri++) {
+          particles.push({
+            x: fx.x + rand(-fx.maxR * 0.4, fx.maxR * 0.4), y: fx.y + rand(-4, 6),
+            vx: rand(-70, 70), vy: rand(-230, -110),
+            life: rand(0.35, 0.6), maxLife: 0.6,
+            size: rand(2.2, 4.6), color: ri % 2 ? "#c99a68" : "#8a6a4a", grav: 520
+          });
+        }
+      }
       else if (fx.k === "bolt") {
         var pts = [], segs = 5;
         for (var i = 0; i <= segs; i++) {
@@ -2568,6 +2647,14 @@
     for (i = ringsFx.length - 1; i >= 0; i--) {
       p = ringsFx[i]; p.life -= dt; p.r += (p.maxR - p.r) * Math.min(1, dt * 13);
       if (p.life <= 0) ringsFx.splice(i, 1);
+    }
+    for (i = fansFx.length - 1; i >= 0; i--) {
+      p = fansFx[i]; p.life -= dt; p.r += (p.maxR - p.r) * Math.min(1, dt * 15);
+      if (p.life <= 0) fansFx.splice(i, 1);
+    }
+    for (i = quakesFx.length - 1; i >= 0; i--) {
+      p = quakesFx[i]; p.life -= dt; p.r += (p.maxR - p.r) * Math.min(1, dt * 12);
+      if (p.life <= 0) quakesFx.splice(i, 1);
     }
     shake = Math.max(0, shake - dt * 34);
     fenceFlash = Math.max(0, fenceFlash - dt * 3);
@@ -2726,6 +2813,18 @@
         circle(d.x, d.y, 3 * d.s, "#f5a623");
       }
     });
+    // 大地近區界線：有人點了大地才顯示，讓玩家知道怪物越過此線擊退才加大
+    if (snap && snap.players && snap.players.some(function (pl) { return (pl.earthLv || 0) > 0; })) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(212,163,115,.85)"; ctx.lineWidth = 2; ctx.setLineDash([10, 8]);
+      ctx.beginPath(); ctx.moveTo(LANE_L, EARTH_ZONE_Y); ctx.lineTo(LANE_R, EARTH_ZONE_Y); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "rgba(90,58,28,.75)";
+      roundRect(LANE_R - 118, EARTH_ZONE_Y - 24, 112, 19, 6); ctx.fill();
+      ctx.fillStyle = "#ffe3c2"; ctx.font = "bold 12px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("大地擊退區", LANE_R - 62, EARTH_ZONE_Y - 14);
+      ctx.restore();
+    }
     // 防線圍欄
     var flash = fenceFlash;
     ctx.fillStyle = flash > 0.3 ? "#a8643c" : "#8a5a34";
@@ -3040,6 +3139,51 @@
       circle(r.x, r.y, r.r, null); ctx.stroke();
       ctx.globalAlpha = 1;
     });
+    // 潮汐傘狀水幕：扇形朝上方展開，傘骨弧線與爆炸圓環明確區隔
+    fansFx.forEach(function (f) {
+      var a0 = -Math.PI / 2 - f.half, a1 = -Math.PI / 2 + f.half;
+      var fade = clamp(f.life / f.maxLife, 0, 1);
+      ctx.beginPath();
+      ctx.moveTo(f.x, f.y);
+      ctx.arc(f.x, f.y, f.r, a0, a1);
+      ctx.closePath();
+      ctx.fillStyle = "rgba(56,189,248," + (0.20 * fade) + ")";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(125,211,252," + (0.9 * fade) + ")";
+      ctx.lineWidth = 3; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r, a0, a1); ctx.stroke();
+      ctx.strokeStyle = "rgba(224,242,254," + (0.55 * fade) + ")";
+      ctx.lineWidth = 1.8;
+      [0.45, 0.72].forEach(function (t) {
+        ctx.beginPath(); ctx.arc(f.x, f.y, f.r * t, a0, a1); ctx.stroke();
+      });
+      for (var rib = -2; rib <= 2; rib++) {
+        var ra = -Math.PI / 2 + f.half * rib / 2;
+        ctx.beginPath();
+        ctx.moveTo(f.x, f.y);
+        ctx.lineTo(f.x + Math.cos(ra) * f.r, f.y + Math.sin(ra) * f.r);
+        ctx.stroke();
+      }
+    });
+    // 大地震波：扁平地面衝擊波 + 放射裂紋
+    quakesFx.forEach(function (q) {
+      var qfade = clamp(q.life / q.maxLife, 0, 1);
+      ctx.strokeStyle = "rgba(212,163,115," + (0.85 * qfade) + ")";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.ellipse(q.x, q.y + 4, q.r, q.r * 0.4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(90,64,40," + (0.8 * qfade) + ")";
+      ctx.lineWidth = 2.2; ctx.lineCap = "round"; ctx.lineJoin = "round";
+      q.cracks.forEach(function (c) {
+        var midR = q.r * c.len * 0.55, endR = q.r * c.len;
+        ctx.beginPath();
+        ctx.moveTo(q.x, q.y + 4);
+        ctx.lineTo(q.x + Math.cos(c.a) * midR, q.y + 4 + Math.sin(c.a) * midR * 0.42);
+        ctx.lineTo(q.x + Math.cos(c.a + c.bend) * endR, q.y + 4 + Math.sin(c.a + c.bend) * endR * 0.42);
+        ctx.stroke();
+      });
+    });
     boltsFx.forEach(function (b) {
       ctx.strokeStyle = "#e3ccff"; ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.lineJoin = "round";
       ctx.globalAlpha = clamp(b.life / 0.16, 0, 1);
@@ -3243,5 +3387,5 @@
   };
 })();
 </script>
-<div id="td-version" style="position:fixed;right:6px;bottom:4px;z-index:9999;font-size:10px;color:rgba(255,255,255,.45);pointer-events:none;font-family:sans-serif">v2026-12-22.2</div></body>
+<div id="td-version" style="position:fixed;right:6px;bottom:4px;z-index:9999;font-size:10px;color:rgba(255,255,255,.45);pointer-events:none;font-family:sans-serif">v2026-12-22.3</div></body>
 </html>
