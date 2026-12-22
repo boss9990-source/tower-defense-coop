@@ -505,6 +505,41 @@
     .equip-card .e-name { font-size: 12.5px; }
     .equip-ico { width: 24px; height: 24px; }
   }
+  .diff-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin: 2px 0 4px; }
+  .diff-card {
+    --accent: #8fe388;
+    position: relative; display: grid; justify-items: center; align-content: start; gap: 2px;
+    min-height: 96px; padding: 9px 4px 8px; border-radius: 15px; text-align: center; min-width: 0;
+    background: rgba(255,255,255,.045); border: 2px solid rgba(255,255,255,.14); color: #d9ece1;
+    transition: border-color .15s ease, background .15s ease, transform .08s ease;
+  }
+  .diff-card:active:not(:disabled) { transform: scale(.96); }
+  .diff-card:focus-visible { outline: 3px solid #ffd94d; outline-offset: 2px; }
+  .diff-card .d-name { font-size: 16px; font-weight: 900; color: #fff; line-height: 1.25; }
+  .diff-card .d-stat { font-size: 10.5px; font-weight: 700; color: #9fc4b2; line-height: 1.45; overflow-wrap: anywhere; }
+  .diff-card .d-reward { font-size: 11.5px; font-weight: 900; color: #ffe9b0; line-height: 1.4; }
+  .diff-card.sel { border-color: var(--accent); border-width: 2.5px; background: color-mix(in srgb, var(--accent) 16%, rgba(16,40,54,.6)); box-shadow: 0 5px 14px rgba(0,0,0,.35); }
+  .diff-card.sel .d-name { color: var(--accent); }
+  .diff-card.locked { opacity: .52; }
+  .diff-card:disabled { cursor: default; }
+  .diff-card .diff-check {
+    display: none; position: absolute; top: -7px; right: -5px; width: 21px; height: 21px;
+    place-items: center; border-radius: 50%; background: var(--accent); color: #102836;
+    border: 2px solid #102836; font-size: 12px; font-weight: 900; line-height: 1;
+  }
+  .diff-card.sel .diff-check { display: grid; }
+  .record-line { margin: 8px 2px 0; font-size: 12.5px; font-weight: 800; color: #8fe8ff; line-height: 1.55; text-align: center; }
+  .unlock-line {
+    margin: -4px 0 13px; padding: 10px 12px; border-radius: 15px;
+    background: linear-gradient(180deg, rgba(57,213,240,.20), rgba(57,213,240,.08));
+    border: 2px solid rgba(57,213,240,.55); color: #e6fbff;
+    font-size: 14.5px; font-weight: 900; line-height: 1.55; overflow-wrap: anywhere;
+  }
+  @container (max-width: 430px) {
+    .diff-card { min-height: 90px; padding: 8px 2px 7px; }
+    .diff-card .d-name { font-size: 14.5px; }
+    .diff-card .d-stat { font-size: 10px; }
+  }
   .howto { text-align: left; margin: 14px auto 2px; display: grid; gap: 7px; font-size: 13px; font-weight: 500; color: #c9e2d4; line-height: 1.55; }
   .howto .row { display: flex; gap: 9px; align-items: flex-start; }
   .howto .dot { flex: 0 0 auto; width: 22px; height: 22px; border-radius: 7px; margin-top: 1px; display: grid; place-items: center; background: rgba(255,217,77,.16); border: 1.5px solid rgba(255,217,77,.45); color: #ffd94d; font-weight: 900; font-size: 12px; }
@@ -1125,12 +1160,57 @@
     lv = clamp(Math.floor(+lv || 0), 0, META_MAX_LV);
     return lv >= META_MAX_LV ? null : META_COSTS[lv];
   }
-  function rewardForRun(won, wave) {
-    if (won) return META_WIN_REWARD;
-    return META_REWARDS[clamp(Math.floor(+wave || 1), 1, 9)] || META_REWARDS[1];
+  /* 難度分級：普通通關解鎖精英、精英通關解鎖噩夢（存各自裝置，含存檔碼）。
+     房主在大廳選（單人首頁選），隊友可見；客人不用解鎖也能跟房主打高難度，
+     通關一樣解鎖下一檔。數值皆相對普通，Boss 同比例。 */
+  var DIFFICULTIES = [
+    { id: "normal", name: "普通", color: "#8fe388", hp: 1, speed: 1, count: 1, dmg: 1, reward: 1,
+      unlockText: "一開始即可遊玩" },
+    { id: "elite", name: "精英", color: "#ffb03a", hp: 1.8, speed: 1.1, count: 1.2, dmg: 1.3, reward: 1.75,
+      unlockText: "普通難度通關後解鎖" },
+    { id: "nightmare", name: "噩夢", color: "#ff7ab6", hp: 3.2, speed: 1.2, count: 1.4, dmg: 1.6, reward: 3,
+      unlockText: "精英難度通關後解鎖" }
+  ];
+  var ENDLESS_WAVE_REWARD = 120; // 無盡每守滿一波（依難度倍率）
+  function sanitizeDifficulty(v) {
+    var n = Math.floor(+v || 0);
+    return isFinite(n) ? clamp(n, 0, DIFFICULTIES.length - 1) : 0;
+  }
+  function difficultyOf(idx) { return DIFFICULTIES[sanitizeDifficulty(idx)]; }
+  /* 錢錢結算明細：失敗依到達波數、通關 800、無盡每守滿一波 +120，
+     全部乘難度倍率四捨五入。endless=true 代表已通關 10 波進入無盡，
+     wave 為目前到達波數（守滿的無盡波數 = wave - 11，到達第 12 波才算守滿第 11 波）。 */
+  function rewardBreakdown(phase, wave, diffIdx, endless) {
+    var diff = difficultyOf(diffIdx);
+    var w = Math.max(1, Math.floor(+wave || 1));
+    var cleared = phase === "won" || !!endless;
+    if (!cleared) {
+      var baseFail = META_REWARDS[clamp(w, 1, 9)] || META_REWARDS[1];
+      return { amount: Math.round(baseFail * diff.reward), base: Math.round(baseFail * diff.reward),
+        bonus: 0, bonusWaves: 0, cleared: false, difficulty: sanitizeDifficulty(diffIdx) };
+    }
+    var base = Math.round(META_WIN_REWARD * diff.reward);
+    var bonusWaves = endless ? Math.max(0, w - (MAX_WAVE + 1)) : 0;
+    var bonus = Math.round(ENDLESS_WAVE_REWARD * diff.reward) * bonusWaves;
+    return { amount: base + bonus, base: base, bonus: bonus, bonusWaves: bonusWaves,
+      cleared: true, difficulty: sanitizeDifficulty(diffIdx) };
+  }
+  function rewardForRun(won, wave, diffIdx, endless) {
+    return rewardBreakdown(won ? "won" : "lost", wave, diffIdx, endless).amount;
+  }
+  function sanitizePendingClaim(data) {
+    if (!data || typeof data !== "object" || !data.runId) return null;
+    return {
+      runId: String(data.runId).slice(0, 80),
+      phase: data.phase === "won" ? "won" : "lost",
+      wave: clamp(Math.floor(+data.wave || MAX_WAVE), 1, 999),
+      difficulty: sanitizeDifficulty(data.difficulty),
+      endless: !!data.endless
+    };
   }
   function loadMetaSave() {
-    var fallback = { money: 0, upgrades: sanitizeMeta(null), claims: {}, claimOrder: [] };
+    var fallback = { money: 0, upgrades: sanitizeMeta(null), claims: {}, claimOrder: [],
+      unlockedDifficulty: 0, bestEndlessWave: 0, selectedDifficulty: 0, pendingClaim: null };
     try {
       var raw = window.localStorage && window.localStorage.getItem("tdcoop.meta.v1");
       if (!raw) return fallback;
@@ -1144,11 +1224,19 @@
           order.push(String(runId).slice(0, 80));
         });
       }
+      var unlocked = sanitizeDifficulty(data.unlockedDifficulty);
+      // 舊版存檔遷移：曾領過通關 800 的玩家視為已通關普通，直接解鎖精英
+      if (unlocked < 1 && Object.keys(claims).some(function (k) { return claims[k] === META_WIN_REWARD; })) unlocked = 1;
+      var bestEndless = Math.floor(+data.bestEndlessWave || 0);
       return {
         money: clamp(Math.floor(+data.money || 0), 0, 999999999),
         upgrades: sanitizeMeta(data.upgrades),
         claims: claims,
-        claimOrder: order
+        claimOrder: order,
+        unlockedDifficulty: unlocked,
+        bestEndlessWave: bestEndless > MAX_WAVE ? clamp(bestEndless, MAX_WAVE + 1, 999) : 0,
+        selectedDifficulty: Math.min(sanitizeDifficulty(data.selectedDifficulty), unlocked),
+        pendingClaim: sanitizePendingClaim(data.pendingClaim)
       };
     } catch (e) { return fallback; }
   }
@@ -1159,13 +1247,56 @@
     } catch (e) {}
   }
   function myMeta() { return sanitizeMeta(metaSave.upgrades); }
-  function claimRewardForRun(runId, phase, wave) {
+  /* 通關進度：解鎖下一檔難度、更新最高無盡波數。回傳本次新解鎖/新紀錄供結算畫面顯示。 */
+  function applyClearProgress(diffIdx, wave, endless) {
+    var diff = sanitizeDifficulty(diffIdx);
+    var out = { newUnlock: "", newBest: false };
+    if (diff + 1 > (metaSave.unlockedDifficulty || 0) && diff + 1 < DIFFICULTIES.length) {
+      metaSave.unlockedDifficulty = diff + 1;
+      out.newUnlock = DIFFICULTIES[diff + 1].name;
+    }
+    if (endless && Math.floor(+wave || 0) > MAX_WAVE &&
+        Math.floor(+wave || 0) > (metaSave.bestEndlessWave || 0)) {
+      metaSave.bestEndlessWave = clamp(Math.floor(+wave), MAX_WAVE + 1, 999);
+      out.newBest = true;
+    }
+    if (out.newUnlock || out.newBest) saveMeta();
+    return out;
+  }
+  function noteEndlessWave(wave) {
+    var w = Math.floor(+wave || 0);
+    if (w <= MAX_WAVE) return;
+    var changed = false;
+    if (w > (metaSave.bestEndlessWave || 0)) {
+      metaSave.bestEndlessWave = clamp(w, MAX_WAVE + 1, 999);
+      changed = true;
+    }
+    // 待結算跟著無盡波數更新：中途關掉頁面，下次開啟自動結算到目前波數
+    var pending = metaSave.pendingClaim;
+    if (pending && pending.endless && w > pending.wave) { pending.wave = w; changed = true; }
+    if (changed) saveMeta();
+  }
+  function setPendingClaim(runId, phase, wave, diffIdx, endless) {
+    if (!runId) return;
+    runId = String(runId).slice(0, 80);
+    if (Object.prototype.hasOwnProperty.call(metaSave.claims, runId)) return;
+    metaSave.pendingClaim = { runId: runId, phase: phase === "won" ? "won" : "lost",
+      wave: clamp(Math.floor(+wave || MAX_WAVE), 1, 999),
+      difficulty: sanitizeDifficulty(diffIdx), endless: !!endless };
+    saveMeta();
+  }
+  function claimRewardForRun(runId, phase, wave, diffIdx, endless) {
     if (!runId) return null;
     runId = String(runId).slice(0, 80);
+    var breakdown = rewardBreakdown(phase, wave, diffIdx, endless);
+    if (breakdown.cleared) applyClearProgress(diffIdx, wave, endless);
     if (Object.prototype.hasOwnProperty.call(metaSave.claims, runId)) {
-      return { amount: metaSave.claims[runId], total: metaSave.money, already: true };
+      if (metaSave.pendingClaim && metaSave.pendingClaim.runId === runId) {
+        metaSave.pendingClaim = null; saveMeta();
+      }
+      return { amount: metaSave.claims[runId], total: metaSave.money, already: true, breakdown: breakdown };
     }
-    var amount = rewardForRun(phase === "won", wave);
+    var amount = breakdown.amount;
     metaSave.money = clamp(metaSave.money + amount, 0, 999999999);
     metaSave.claims[runId] = amount;
     metaSave.claimOrder = (metaSave.claimOrder || []).filter(function (id) { return id !== runId; });
@@ -1174,8 +1305,9 @@
       var old = metaSave.claimOrder.shift();
       delete metaSave.claims[old];
     }
+    if (metaSave.pendingClaim && metaSave.pendingClaim.runId === runId) metaSave.pendingClaim = null;
     saveMeta();
-    return { amount: amount, total: metaSave.money, already: false };
+    return { amount: amount, total: metaSave.money, already: false, breakdown: breakdown };
   }
   function metaSummaryText(meta) {
     var clean = sanitizeMeta(meta);
@@ -1246,6 +1378,9 @@
   var netTimers = [];
   var lobbyPlayers = [];      // [{id,name,online,host,equip,meta}] 大廳/結算顯示用
   var currentRunId = "";      // 本局 ID：錢錢結算防重（重連/重看結算不重複領）
+  var selectedDifficulty = Math.min(sanitizeDifficulty(metaSave.selectedDifficulty), metaSave.unlockedDifficulty || 0);
+  var roomDifficulty = selectedDifficulty; // 本房間/本局難度（房主決定，廣播同步，客人可見）
+  var prevBestForRun = metaSave.bestEndlessWave || 0; // 本局開始前的無盡紀錄（判斷新紀錄）
   var S = null;               // 房主權威狀態
   var snap = null;            // 客人最新快照
   var snapAt = 0;
@@ -1294,9 +1429,10 @@
     fresh.online = keep.online;
     return fresh;
   }
-  function newSim(players, runId) {
+  function newSim(players, runId, diffIdx) {
     return {
       phase: "playing", // playing | won | lost
+      difficulty: sanitizeDifficulty(diffIdx), endless: false, cleared: false,
       runId: runId || "", time: 0, wave: 1, waveStartedAt: 0, kills: 0,
       fenceHp: 520, fenceMax: 520, fenceShield: 0, armorSaveUsed: false,
       players: players,
@@ -1372,6 +1508,52 @@
           (cleanMeta && cleanMeta[id] > 0 ? '<span class="ico-meta">' + cleanMeta[id] + "</span>" : "") +
           "</span>";
       }).join("") + "</span>";
+  }
+  function diffStatText(d) {
+    if (d.id === "normal") return "標準強度<br>守滿 10 波通關";
+    return "血量 ×" + d.hp + " · 速度 ×" + d.speed + "<br>數量 ×" + d.count + " · 防線傷 ×" + d.dmg;
+  }
+  /* 難度選擇格：home=單人/開房預設（只能選已解鎖）；lobby-host=房主改房間難度；
+     lobby-guest=唯讀顯示房主選擇（未解鎖也能跟打，選中的照樣亮起）。 */
+  function difficultyHtml(context) {
+    var current = context === "home" ? selectedDifficulty : roomDifficulty;
+    var editable = context !== "lobby-guest";
+    return '<div class="diff-grid" role="group" aria-label="難度選擇">' +
+      DIFFICULTIES.map(function (d, idx) {
+        var unlocked = idx <= (metaSave.unlockedDifficulty || 0);
+        var sel = idx === current;
+        var locked = editable && !unlocked;
+        var label = d.name + "難度" + (sel ? "（目前選擇）" : "") +
+          (locked ? "，未解鎖：" + d.unlockText : "") +
+          "，通關錢錢 " + Math.round(META_WIN_REWARD * d.reward);
+        return '<button class="diff-card' + (sel ? " sel" : "") + (locked ? " locked" : "") +
+          '" type="button" data-diff="' + idx + '" style="--accent:' + d.color + '"' +
+          (editable && unlocked ? "" : " disabled") +
+          ' aria-pressed="' + (sel ? "true" : "false") + '" aria-label="' + esc(label) + '">' +
+          '<span class="diff-check" aria-hidden="true">✓</span>' +
+          '<span class="d-name">' + (locked ? "🔒 " : "") + d.name + "</span>" +
+          '<span class="d-stat">' + (locked ? esc(d.unlockText) : diffStatText(d)) + "</span>" +
+          '<span class="d-reward">錢錢 ×' + d.reward + " · 通關 " + Math.round(META_WIN_REWARD * d.reward) + "</span>" +
+          "</button>";
+      }).join("") + "</div>";
+  }
+  function recordLineHtml() {
+    var best = metaSave.bestEndlessWave || 0;
+    return '<div class="record-line">已解鎖難度：' + difficultyOf(metaSave.unlockedDifficulty).name +
+      (best > MAX_WAVE ? " · 最高無盡紀錄：第 " + best + " 波" : " · 無盡紀錄：通關後挑戰") + "</div>";
+  }
+  function bindDifficultyCards(context, onPick) {
+    Array.prototype.forEach.call(document.querySelectorAll("[data-diff]"), function (card) {
+      card.addEventListener("click", function () {
+        var idx = sanitizeDifficulty(card.getAttribute("data-diff"));
+        if (idx > (metaSave.unlockedDifficulty || 0)) {
+          setStatus(DIFFICULTIES[idx].name + "難度未解鎖：" + DIFFICULTIES[idx].unlockText + "。", true);
+          return;
+        }
+        ensureAudio(); sndPick();
+        onPick(idx);
+      });
+    });
   }
   function metaSummaryHtml() {
     return '<div class="meta-summary" aria-label="局外養成概況">' +
@@ -1476,7 +1658,10 @@
       v: 1,
       money: metaSave.money,
       upgrades: sanitizeMeta(metaSave.upgrades),
-      equip: myEquip.slice()
+      equip: myEquip.slice(),
+      unlockedDifficulty: metaSave.unlockedDifficulty || 0,
+      bestEndlessWave: metaSave.bestEndlessWave || 0,
+      selectedDifficulty: selectedDifficulty
     };
     return "TDCOOP1." + window.btoa(JSON.stringify(payload));
   }
@@ -1487,6 +1672,12 @@
     if (!payload || payload.v !== 1) throw new Error("存檔碼版本不支援。");
     metaSave.money = clamp(Math.floor(+payload.money || 0), 0, 999999999);
     metaSave.upgrades = sanitizeMeta(payload.upgrades);
+    metaSave.unlockedDifficulty = sanitizeDifficulty(payload.unlockedDifficulty);
+    var importedBest = Math.floor(+payload.bestEndlessWave || 0);
+    metaSave.bestEndlessWave = importedBest > MAX_WAVE ? clamp(importedBest, MAX_WAVE + 1, 999) : 0;
+    selectedDifficulty = Math.min(sanitizeDifficulty(payload.selectedDifficulty), metaSave.unlockedDifficulty);
+    roomDifficulty = selectedDifficulty;
+    metaSave.selectedDifficulty = selectedDifficulty;
     if (Array.isArray(payload.equip)) {
       myEquip = payload.equip.filter(function (id, idx) {
         return ELEMENT_IDS.indexOf(id) >= 0 && payload.equip.indexOf(id) === idx;
@@ -1533,10 +1724,11 @@
         '<div class="meta-grid" id="metaGrid">' + gridHtml() + "</div>" +
         '<div class="meta-group-title">錢錢獎勵（依到達波數）</div>' +
         '<div class="meta-rewards" aria-label="每局錢錢獎勵">' + rewards + "</div>" +
-        '<p class="meta-legend">中途離開或失敗依到達波數結算，通關 800；同一局只結算一次。</p>' +
+        '<p class="meta-legend">中途離開或失敗依到達波數結算，通關 800；同一局只結算一次。精英難度錢錢 ×1.75（通關 1400）、噩夢 ×3（通關 2400），各波獎勵同倍率。通關後可進入無盡模式，每守滿一波再 +120（依難度倍率），與通關獎勵一次結算。</p>' +
+        recordLineHtml() +
         '<div class="save-box">' +
           "<h3>匯出 / 匯入存檔碼</h3>" +
-          "<p>存檔碼包含錢錢、17 張卡強化等級與目前裝備的 3 種屬性卡。換手機或清瀏覽器資料前，先匯出保存；匯入會覆蓋目前的錢錢、強化與裝備。</p>" +
+          "<p>存檔碼包含錢錢、17 張卡強化等級、裝備的 3 種屬性卡、已解鎖難度與最高無盡紀錄。換手機或清瀏覽器資料前，先匯出保存；匯入會覆蓋目前的存檔。</p>" +
           '<textarea class="save-code" id="saveCode" aria-label="存檔碼" placeholder="按「匯出存檔碼」產生，或貼上存檔碼後按「匯入」"></textarea>' +
           '<div class="save-actions">' +
             '<button class="ghost-btn" id="btnExportSave" type="button">匯出存檔碼</button>' +
@@ -1546,7 +1738,7 @@
           '<div class="status-line" id="saveStatus"></div>' +
         "</div>" +
         '<div class="stack"><button class="big-btn" id="btnMetaBack" type="button">返回首頁</button></div>' +
-        '<div class="version-line" style="text-align:center">v2026-12-22.7 · 強化頁小圖格子</div>' +
+        '<div class="version-line" style="text-align:center">v2026-12-22.8 · 難度分級＋無盡模式</div>' +
       "</div>"
     );
     el.screen.scrollTop = oldScroll;
@@ -1695,13 +1887,17 @@
     openScreen(
       '<div class="panel">' +
         "<h1>直線塔防 · 合作聯機</h1>" +
-        '<p class="sub">2 到 4 人各控一座砲台，共享一條防線。<br>守滿 10 波就勝利，每 4 波有 Boss 來襲！</p>' +
+        '<p class="sub">2 到 4 人各控一座砲台，共享一條防線。<br>守滿 10 波就勝利，每 4 波有 Boss 來襲，通關後還能挑戰無盡模式！</p>' +
+        '<div class="equip-head"><span class="t">難度（單人／開房預設）</span><span class="c">房主可在大廳再改</span></div>' +
+        difficultyHtml("home") +
+        '<p class="equip-sub">普通通關解鎖精英、精英通關解鎖噩夢；難度越高怪物越強、錢錢越多。加入朋友房間時不用解鎖，也能跟房主打高難度，通關一樣解鎖下一檔。</p>' +
         '<label class="field-lab" for="nameIn">你的暱稱（可留空）</label>' +
         '<input class="text-in" id="nameIn" maxlength="10" placeholder="例如：布丁" value="' + esc(myName) + '" autocomplete="off">' +
         '<div class="equip-head"><span class="t">武器裝備 · 屬性技能卡</span><span class="c" id="equipCount"></span></div>' +
         '<p class="equip-sub">從 9 種屬性卡選 3 種裝備（每人可不同）。進遊戲升等時，只有你裝備的這 3 種屬性卡會進卡池，通用強化照常出現。選擇會存在這台裝置。</p>' +
         '<div class="equip-grid" id="equipGrid">' + equipGridHtml() + "</div>" +
         metaSummaryHtml() +
+        recordLineHtml() +
         '<div class="stack meta-entry">' +
           '<button class="big-btn btn-green" id="btnMeta" type="button">技能卡強化（局外 Lv.0–15）</button>' +
         "</div>" +
@@ -1723,13 +1919,23 @@
           '<div class="row"><span class="dot">2</span><span>砲台<b>直直往前射擊</b>，不會自動瞄準。拖曳畫面（或 ← → / A D）移動砲台，對準怪物站位才能命中；命中、暴擊與擊殺都有音效，可用右上「音效」開關靜音。</span></div>' +
           '<div class="row"><span class="dot">3</span><span>擊殺得<b>經驗</b>，每人獨立升等三選一技能：卡池是 8 張通用強化＋你裝備的 3 種屬性卡。不喜歡可按<b>洗牌</b>換一組（新三個不會跟上一組重複）；選技能只停自己的砲台，隊友繼續打。選過的技能會顯示在<b>右上角技能欄</b>，點圖示可看目前效果。</span></div>' +
           '<div class="row"><span class="dot">4</span><span>怪物碰到防線會攻擊<b>共享防線</b>，血量歸零全隊失敗。</span></div>' +
-          '<div class="row"><span class="dot">5</span><span>每局依到達波數獲得<b>錢錢</b>，通關一次 800。用錢錢在「技能卡強化」把 17 張卡升到 Lv.15；每升 4 級解鎖特殊強化，任何卡升級也會增加普攻攻擊力。</span></div>' +
+          '<div class="row"><span class="dot">5</span><span>每局依到達波數獲得<b>錢錢</b>，普通通關 800、精英 1400、噩夢 2400。用錢錢在「技能卡強化」把 17 張卡升到 Lv.15；每升 4 級解鎖特殊強化，任何卡升級也會增加普攻攻擊力。</span></div>' +
+          '<div class="row"><span class="dot">6</span><span><b>難度與無盡</b>：普通通關解鎖精英、精英通關解鎖噩夢，房主在大廳選難度。通關 10 波後可選<b>進入無盡</b>，第 11 波起怪物持續變強、每 4 波 Boss，看全隊能守到第幾波；無盡每守滿一波 +120 錢錢（依難度倍率），結束時一次結算。</span></div>' +
         "</div>" +
-        '<div class="version-line">v2026-12-22.7 · 強化頁小圖格子</div>' +
+        '<div class="version-line">v2026-12-22.8 · 難度分級＋無盡模式</div>' +
       "</div>"
     );
     Array.prototype.forEach.call(document.querySelectorAll(".equip-card"), function (card) {
       card.addEventListener("click", function () { ensureAudio(); sndPick(); toggleEquip(card.getAttribute("data-equip")); });
+    });
+    bindDifficultyCards("home", function (idx) {
+      readName();
+      selectedDifficulty = idx;
+      roomDifficulty = idx;
+      metaSave.selectedDifficulty = idx;
+      saveMeta();
+      showHome($("codeIn") ? $("codeIn").value.trim().toUpperCase() : "",
+        "難度已選：" + DIFFICULTIES[idx].name + "（單人試玩與建立房間時套用，房主也可在大廳更改）。");
     });
     updateEquipUI();
     $("btnMeta").addEventListener("click", function () {
@@ -1775,6 +1981,12 @@
       '<p class="sub">把房間碼告訴朋友，請他們在這頁輸入房間碼加入（2–4 人）。每人名字旁是他裝備的 3 種屬性卡，下方顯示局外強化概況。<br>連結帶 <b>?room=' + esc(roomCode) + "</b> 時會自動加入。</p>" +
       '<div class="room-code" id="roomCodeText">' + esc(roomCode) + "</div>" +
       '<button class="ghost-btn" id="btnCopyCode" type="button">複製房間碼</button>' +
+      '<div class="equip-head"><span class="t">本局難度：' + difficultyOf(roomDifficulty).name + '</span><span class="c">' +
+        (isHost ? "點下方卡片更改" : "由房主決定") + "</span></div>" +
+      difficultyHtml(isHost ? "lobby-host" : "lobby-guest") +
+      '<p class="equip-sub">' + (isHost
+        ? "只能選你已解鎖的難度（普通通關解鎖精英、精英通關解鎖噩夢）；隊友不用解鎖也能跟打，通關一樣解鎖下一檔。"
+        : "房主選的難度全隊同步；你不用先解鎖也能跟打，通關一樣解鎖下一檔。") + "</p>" +
       '<div class="player-list">' + rows + "</div>" +
       '<div class="status-line" id="statusLine">' +
         (isHost && hostNetNote ? esc(hostNetNote)
@@ -1797,6 +2009,18 @@
     $("btnLeaveLobby").addEventListener("click", leaveToHome);
     var bs = $("btnStart");
     if (bs) bs.addEventListener("click", function () { ensureAudio(); hostStartRun(); });
+    if (role === "host") {
+      bindDifficultyCards("lobby-host", function (idx) {
+        roomDifficulty = idx;
+        selectedDifficulty = idx;
+        metaSave.selectedDifficulty = idx;
+        saveMeta();
+        broadcastLobby();
+        showLobby();
+        setHostNote("本局難度已改為「" + DIFFICULTIES[idx].name + "」，隊友畫面已同步。");
+        toast("難度：" + DIFFICULTIES[idx].name);
+      });
+    }
   }
   function setHostNote(text) {
     hostNetNote = text || "";
@@ -1860,7 +2084,8 @@
   function leaveToHome(note) {
     var claim = null;
     if (screen === "game" && snap && (snap.runId || currentRunId)) {
-      claim = claimRewardForRun(snap.runId || currentRunId, snap.phase, snap.wave);
+      claim = claimRewardForRun(snap.runId || currentRunId, snap.phase, snap.wave,
+        snap.difficulty, snap.endless);
     }
     if (role === "guest") guestSend({ t: "bye" });
     destroyNet();
@@ -1924,6 +2149,8 @@
     var gen = netGen;
     connecting = true;
     roomCode = genCode();
+    selectedDifficulty = Math.min(selectedDifficulty, metaSave.unlockedDifficulty || 0);
+    roomDifficulty = selectedDifficulty;
     role = "host"; myId = 1; hostNetNote = ""; netSeq = 0;
     guestMeta = {}; cidToId = {};
     lobbyPlayers = [{ id: 1, name: myName || "玩家1", online: true, host: true, equip: myEquip.slice(), meta: myMeta() }];
@@ -1990,7 +2217,7 @@
     hostLoopTimer = setInterval(function () {
       if (gen !== netGen || role !== "host") return;
       // 心跳：讓客人知道房主還在（大廳階段尤其重要）
-      broadcast({ t: "hb", players: lobbyPlayers, code: roomCode, phase: S ? S.phase : "lobby" });
+      broadcast({ t: "hb", players: lobbyPlayers, code: roomCode, phase: S ? S.phase : "lobby", difficulty: roomDifficulty });
       // 離線偵測：超過 10 秒沒收到任何訊息（客人每 3 秒 ping）
       var now = Date.now();
       lobbyPlayers.slice().forEach(function (p) {
@@ -2014,7 +2241,7 @@
     if (entry.up && entry.client) entry.client.publish(topicBase(roomCode) + "w/" + cid, JSON.stringify(msg));
   }
   function hostWelcome(entry, cid, id) {
-    hostReply(entry, cid, { t: "welcome", id: id, code: roomCode, players: lobbyPlayers, phase: S ? S.phase : "lobby", runId: S ? S.runId : "" });
+    hostReply(entry, cid, { t: "welcome", id: id, code: roomCode, players: lobbyPlayers, phase: S ? S.phase : "lobby", runId: S ? S.runId : "", difficulty: roomDifficulty });
   }
   function hostOnGuestMessage(msg, entry) {
     if (!msg.cid || typeof msg.cid !== "string") return;
@@ -2168,7 +2395,7 @@
     });
   }
   function broadcast(msg) { hostPublish(msg, false); }
-  function broadcastLobby() { broadcast({ t: "lobby", players: lobbyPlayers, code: roomCode, phase: S ? S.phase : "lobby" }); }
+  function broadcastLobby() { broadcast({ t: "lobby", players: lobbyPlayers, code: roomCode, phase: S ? S.phase : "lobby", difficulty: roomDifficulty }); }
 
   /* 快照壓縮：陣列欄位取代物件鍵名，客人收到後解碼回原本形狀 */
   var ENEMY_ORDER = ["slime", "bat", "beetle", "golem", "boss"];
@@ -2177,6 +2404,7 @@
   function encodeSnap(s) {
     return {
       p: s.phase, rid: s.runId || "", t: r1(s.time), w: s.wave, k: s.kills,
+      d: sanitizeDifficulty(s.difficulty), e: s.endless ? 1 : 0,
       f: [Math.ceil(s.fenceHp), s.fenceMax, Math.ceil(s.fenceShield || 0)],
       pl: s.players.map(function (p) {
         return [p.id, p.name, p.online ? 1 : 0, Math.round(p.x), r3(p.aim), r3(p.recoil), r3(p.muzzle),
@@ -2207,6 +2435,7 @@
   function decodeSnap(c) {
     return {
       phase: c.p, runId: c.rid || "", time: c.t, wave: c.w, kills: c.k,
+      difficulty: sanitizeDifficulty(c.d), endless: !!c.e,
       fenceHp: c.f[0], fenceMax: c.f[1], fenceShield: c.f[2] || 0,
       players: (c.pl || []).map(function (a) {
         return { id: a[0], name: a[1], online: !!a[2], x: a[3], aim: a[4], recoil: a[5], muzzle: a[6],
@@ -2330,6 +2559,7 @@
         cleanupAttempt();
         connecting = false; reconnecting = false;
         myId = msg.id; roomCode = msg.code || roomCode;
+        roomDifficulty = sanitizeDifficulty(msg.difficulty);
         if (msg.runId) currentRunId = msg.runId;
         lobbyPlayers = msg.players || [];
         var me = lobbyPlayer(myId);
@@ -2384,23 +2614,54 @@
     lastHostMsgAt = Date.now();
     if (msg.t === "lobby" || msg.t === "hb") {
       lobbyPlayers = msg.players || lobbyPlayers;
-      var sig = lobbyPlayers.map(function (p) {
+      if (typeof msg.difficulty === "number") roomDifficulty = sanitizeDifficulty(msg.difficulty);
+      var sig = roomDifficulty + "#" + lobbyPlayers.map(function (p) {
         return p.id + ":" + p.name + ":" + (p.online ? 1 : 0) + ":" + sanitizeEquip(p.equip).join(",") + ":" + metaTotalLevels(p.meta) + ":" + basicAtkBonusForMeta(p.meta);
       }).join("|");
-      if (screen === "lobby" && sig !== lastLobbySig) { lastLobbySig = sig; showLobby(); }
+      if (msg.phase === "lobby" && screen === "game" && snap && snap.phase !== "playing") {
+        // 房主已結算回大廳：先把本局錢錢結算（通關待結算也在此領取），再回大廳
+        claimRewardForRun(snap.runId || currentRunId, snap.phase, snap.wave, snap.difficulty, snap.endless);
+        snap = null; endShownFor = "";
+        showLobby();
+        toast("房主已回大廳，本局錢錢已結算。");
+      } else if (screen === "lobby" && sig !== lastLobbySig) { lastLobbySig = sig; showLobby(); }
       updateHudFromView();
     } else if (msg.t === "start") {
+      // 上一局若有待結算（通關後房主直接再來一局），先結算再進新局
+      if (metaSave.pendingClaim && metaSave.pendingClaim.runId !== msg.runId) {
+        var pend = metaSave.pendingClaim;
+        claimRewardForRun(pend.runId, pend.phase, pend.wave, pend.difficulty, pend.endless);
+      }
+      prevBestForRun = metaSave.bestEndlessWave || 0;
       lobbyPlayers = msg.players || lobbyPlayers;
+      roomDifficulty = sanitizeDifficulty(msg.difficulty);
       currentRunId = msg.runId || "";
       snap = null; renderPos = {}; endShownFor = ""; lastHostSeq = 0;
       enterGameScreen();
-      showBanner("戰鬥開始！", "守滿 10 波，保護共享防線");
+      showBanner("戰鬥開始！", difficultyOf(roomDifficulty).name + "難度 · 守滿 10 波，保護共享防線");
+    } else if (msg.t === "endless") {
+      roomDifficulty = sanitizeDifficulty(msg.difficulty);
+      endShownFor = "";
+      enterGameScreen();
+      showBanner("進入無盡模式！", "第 11 波起怪物持續變強，看能守到第幾波");
     } else if (msg.t === "snap" && msg.s) {
       if (msg.seq && msg.seq <= lastHostSeq) return; // 亂序/重複快照丟棄
       if (msg.seq) lastHostSeq = msg.seq;
       snap = decodeSnap(msg.s);
       snapAt = performance.now();
-      if (screen === "lobby" && snap.phase === "playing") enterGameScreen();
+      roomDifficulty = snap.difficulty;
+      if (snap.endless) {
+        var pend = metaSave.pendingClaim;
+        if (!pend || pend.runId !== snap.runId || !pend.endless || pend.wave !== snap.wave) {
+          setPendingClaim(snap.runId, "lost", snap.wave, snap.difficulty, true);
+        }
+        noteEndlessWave(snap.wave);
+      }
+      if (snap.phase === "playing" && (screen === "lobby" || el.screen.classList.contains("open"))) {
+        // 房主進入無盡或重開：關掉結算畫面回到戰場
+        endShownFor = "";
+        enterGameScreen();
+      }
       applySnapFx(snap);
       updateHudFromView();
       maybeShowSkillSheet();
@@ -2435,6 +2696,8 @@
   function startSolo() {
     if (!equipReady()) return;
     destroyNet();
+    selectedDifficulty = Math.min(selectedDifficulty, metaSave.unlockedDifficulty || 0);
+    roomDifficulty = selectedDifficulty;
     role = "solo"; myId = 1; roomCode = "SOLO";
     readName();
     lobbyPlayers = [{ id: 1, name: myName || "玩家1", online: true, host: true, equip: myEquip.slice(), meta: myMeta() }];
@@ -2444,6 +2707,7 @@
   /* ================= 房主權威模擬 ================= */
   function slotX(id, count) { return W / 2 + (id - 1 - (count - 1) / 2) * 88; }
   function hostStartRun() {
+    prevBestForRun = metaSave.bestEndlessWave || 0;
     var players = lobbyPlayers.map(function (p) {
       var np = newPlayer(p.id, p.name, p.equip, p.meta);
       np.online = p.online !== false;
@@ -2451,7 +2715,7 @@
       return np;
     });
     currentRunId = "run-" + Date.now().toString(36) + "-" + randId() + "-" + Math.floor(Math.random() * 1000000).toString(36);
-    S = newSim(players, currentRunId);
+    S = newSim(players, currentRunId, roomDifficulty);
     if (players.some(function (p) { return hasMeta(p, "armor", 4); })) {
       S.fenceMax = Math.round(S.fenceMax * 1.10);
       S.fenceHp = S.fenceMax;
@@ -2462,10 +2726,35 @@
     particles = []; floaters = []; boltsFx = []; ringsFx = []; fansFx = []; quakesFx = [];
     myTargetX = simPlayer(myId) ? simPlayer(myId).x : W / 2;
     myRenderX = myTargetX; lastMoveX = -1;
-    if (role === "host") broadcast({ t: "start", players: lobbyPlayers, runId: currentRunId });
+    if (role === "host") broadcast({ t: "start", players: lobbyPlayers, runId: currentRunId, difficulty: roomDifficulty });
     enterGameScreen();
-    showBanner("第 1 波", players.length < 2 ? "單人試玩 · 守滿 10 波" : players.length + " 人合作 · 守滿 10 波");
+    showBanner("第 1 波", difficultyOf(roomDifficulty).name + "難度 · " +
+      (players.length < 2 ? "單人試玩 · 守滿 10 波" : players.length + " 人合作 · 守滿 10 波"));
     pushFx({ k: "banner", main: "第 1 波", sub: "怪物來了，守住防線！" });
+  }
+  /* 進入無盡：通關結算畫面由房主（或單人）決定，全隊同步。
+     保留技能/等級/防線，防線修復上限 50%，時間對齊第 11 波起點，
+     錢錢不先結算——通關獎勵與無盡獎勵在無盡結束時一次給齊。 */
+  function enterEndless() {
+    if (!S || S.phase !== "won" || (role !== "host" && role !== "solo")) return false;
+    S.phase = "playing";
+    S.endless = true;
+    S.cleared = true;
+    S.time = WAVE_LEN * MAX_WAVE;
+    S.wave = MAX_WAVE + 1;
+    S.waveStartedAt = S.time;
+    S.spawnCd = 1.1;
+    healFence(S.fenceMax * 0.5, false);
+    setPendingClaim(S.runId, "lost", S.wave, S.difficulty, true);
+    noteEndlessWave(S.wave);
+    endShownFor = "";
+    if (role === "host") broadcast({ t: "endless", difficulty: S.difficulty, runId: S.runId });
+    enterGameScreen();
+    showBanner("無盡模式 · 第 11 波", "防線修復 50% · 每守滿一波 +" +
+      Math.round(ENDLESS_WAVE_REWARD * difficultyOf(S.difficulty).reward) + " 錢錢");
+    pushFx({ k: "banner", main: "無盡模式開始！", sub: "第 11 波 · 怪物將持續變強" });
+    S.players.forEach(function (pl) { if (pl.pending > 0) gainXp(pl, 0); });
+    return true;
   }
   function enterGameScreen() {
     screen = "game";
@@ -2492,23 +2781,31 @@
     }
   }
 
+  function effWave() { return Math.min(S.wave, MAX_WAVE); } // 無盡時基礎波次成長凍結在第 10 波，改吃無盡成長
+  function endlessHpFactor() { return S.endless ? Math.pow(1.18, Math.max(0, S.wave - MAX_WAVE)) : 1; }
   function hpMultiplier() {
-    return (1 + (S.wave - 1) * 0.40) * Math.pow(1.05, S.wave - 1) * hpScale();
+    var w = effWave();
+    return (1 + (w - 1) * 0.40) * Math.pow(1.05, w - 1) * hpScale() *
+      difficultyOf(S.difficulty).hp * endlessHpFactor();
   }
   function spawnEnemy(type) {
     var base = ENEMY_TYPES[type];
+    var diff = difficultyOf(S.difficulty);
     var hp = base.hp * hpMultiplier() * rand(0.9, 1.12);
     if (type === "boss") {
-      var bossTier = S.wave >= 10 ? 3 : S.wave >= 8 ? 2 : 1;
-      hp = base.hp * Math.pow(1.9, bossTier - 1) * hpScale() * (S.wave >= 10 ? 1.35 : 1);
+      var bossTier = effWave() >= 10 ? 3 : effWave() >= 8 ? 2 : 1;
+      hp = base.hp * Math.pow(1.9, bossTier - 1) * hpScale() * (effWave() >= 10 ? 1.35 : 1) *
+        diff.hp * endlessHpFactor();
     }
     S.enemies.push({
       id: S.nextId++, type: type,
       x: type === "boss" ? W / 2 : rand(LANE_L + 36, LANE_R - 36),
       y: -base.r - rand(0, 26), r: base.r,
       hp: hp, maxHp: hp,
-      speed: base.speed * rand(0.88, 1.14) * (1 + Math.min(0.45, (S.wave - 1) * 0.02)),
-      xp: base.xp, dmg: base.dmg * (1 + (S.wave - 1) * 0.13),
+      speed: base.speed * rand(0.88, 1.14) * (1 + Math.min(0.45, (effWave() - 1) * 0.02)) *
+        diff.speed * (S.endless ? 1 + Math.min(0.25, (S.wave - MAX_WAVE) * 0.012) : 1),
+      xp: base.xp, dmg: base.dmg * (1 + (effWave() - 1) * 0.13) * diff.dmg *
+        (S.endless ? 1 + (S.wave - MAX_WAVE) * 0.03 : 1),
       atkCd: rand(0.2, 0.7), flash: 0, slowUntil: 0, slowLv: 0,
       burnUntil: 0, burnDps: 0, burnOwner: 0, burnAcc: 0,
       poisonStacks: 0, poisonUntil: 0, poisonPerStack: 0, poisonOwner: 0, poisonAcc: 0,
@@ -2517,7 +2814,7 @@
     });
   }
   function chooseType() {
-    var w = S.wave, roll = Math.random();
+    var w = effWave(), roll = Math.random();
     var pGolem = w >= 3 ? Math.min(0.16, 0.04 + w * 0.012) : 0;
     var pBeetle = w >= 2 ? Math.min(0.3, 0.1 + w * 0.02) : 0;
     var pBat = w >= 2 ? Math.min(0.34, 0.14 + w * 0.02) : (S.time > 13 ? 0.16 : 0);
@@ -2978,34 +3275,42 @@
     S.time += dt;
 
     var newWave = Math.floor(S.time / WAVE_LEN) + 1;
-    if (newWave !== S.wave && newWave <= MAX_WAVE) {
+    if (newWave !== S.wave && (S.endless || newWave <= MAX_WAVE)) {
       S.wave = newWave;
       S.waveStartedAt = S.time;
+      if (S.endless) noteEndlessWave(S.wave);
       if (S.players.some(function (p) { return hasMeta(p, "armor", 8); })) {
         var waveHeal = healFence(S.fenceMax * 0.05, false);
         if (waveHeal.healed > 0) pushFx({ k: "heal", amt: Math.round(waveHeal.healed), x: W / 2 });
       }
       if (S.wave % 4 === 0 || S.wave === MAX_WAVE) {
         spawnEnemy("boss");
-        pushFx({ k: "banner", main: S.wave === MAX_WAVE ? "最終 Boss！" : "⚠ Boss 來襲 ⚠", sub: "第 " + S.wave + " 波 · 熔岩巨獸出現了" });
+        pushFx({ k: "banner",
+          main: S.endless ? "⚠ 無盡 Boss 來襲 ⚠" : S.wave === MAX_WAVE ? "最終 Boss！" : "⚠ Boss 來襲 ⚠",
+          sub: "第 " + S.wave + " 波 · 熔岩巨獸出現了" });
         pushFx({ k: "shake", v: 8 });
       } else {
         var hints = ["怪物變強了！", "小心快速的蝙蝠", "石像怪很耐打", "守住防線！", "牠們越來越多了", "快撐過去了！"];
-        pushFx({ k: "banner", main: "第 " + S.wave + " 波", sub: hints[(S.wave - 2) % hints.length] });
+        pushFx({ k: "banner", main: "第 " + S.wave + " 波",
+          sub: S.endless ? "無盡模式 · 血量每波 +18%，守滿本波 +" +
+              Math.round(ENDLESS_WAVE_REWARD * difficultyOf(S.difficulty).reward) + " 錢錢"
+            : hints[(S.wave - 2) % hints.length] });
       }
     }
-    var spawningDone = S.time >= WAVE_LEN * MAX_WAVE;
+    var spawningDone = !S.endless && S.time >= WAVE_LEN * MAX_WAVE;
     if (spawningDone && S.enemies.length === 0) { endRun(true); return; }
 
     if (!spawningDone) {
       S.spawnCd -= dt;
-      var interval = Math.max(0.30, (1.10 - (S.wave - 1) * 0.062) / (0.75 + 0.3 * S.players.length));
+      var endlessCount = S.endless ? 1 + Math.min(0.8, (S.wave - MAX_WAVE) * 0.06) : 1;
+      var interval = Math.max(0.22, (1.10 - (effWave() - 1) * 0.062) /
+        (0.75 + 0.3 * S.players.length) / difficultyOf(S.difficulty).count / endlessCount);
       var bossAlive = S.enemies.some(function (e) { return e.type === "boss" && !e.dead; });
       if (bossAlive) interval *= 1.7;
       if (S.spawnCd <= 0 && S.enemies.length < 90) {
         S.spawnCd = interval * rand(0.75, 1.25);
         spawnEnemy(chooseType());
-        if (S.wave >= 6 && Math.random() < 0.3) spawnEnemy(chooseType());
+        if (effWave() >= 6 && Math.random() < 0.3) spawnEnemy(chooseType());
       }
     }
 
@@ -3250,8 +3555,12 @@
   }
   function endRun(won) {
     S.phase = won ? "won" : "lost";
+    if (won) S.cleared = true;
     S.players.forEach(function (p) { p.choosing = false; p.choices = []; });
-    pushFx({ k: "banner", main: won ? "守住了！" : "防線被攻破", sub: won ? "全隊成功守滿 10 波" : "怪物衝破了圍欄" });
+    pushFx({ k: "banner",
+      main: won ? "守住了！" : S.endless ? "無盡結束" : "防線被攻破",
+      sub: won ? difficultyOf(S.difficulty).name + "難度 · 全隊成功守滿 10 波"
+        : S.endless ? "守到無盡第 " + S.wave + " 波" : "怪物衝破了圍欄" });
   }
 
   /* 快照：房主 -> 客人 */
@@ -3259,6 +3568,7 @@
     var fx = S.fxQueue; S.fxQueue = [];
     return {
       phase: S.phase, runId: S.runId, time: Math.round(S.time * 10) / 10, wave: S.wave, kills: S.kills,
+      difficulty: S.difficulty, endless: !!S.endless,
       fenceHp: Math.ceil(S.fenceHp), fenceMax: S.fenceMax, fenceShield: Math.ceil(S.fenceShield || 0),
       players: S.players.map(function (p) {
         return {
@@ -3330,9 +3640,10 @@
   var hudCache = {};
   function updateHudFromView() {
     if (screen !== "game" || !snap) return;
-    var waveTxt = "第 " + snap.wave + " / " + MAX_WAVE + " 波";
+    var waveTxt = snap.endless ? "無盡 · 第 " + snap.wave + " 波" : "第 " + snap.wave + " / " + MAX_WAVE + " 波";
     if (hudCache.wave !== waveTxt) { hudCache.wave = waveTxt; el.hudWave.textContent = waveTxt; }
-    var roomTxt = (role === "solo" ? "單人試玩" : "房間 " + roomCode) + " · " + snap.players.length + " 人";
+    var roomTxt = (role === "solo" ? "單人試玩" : "房間 " + roomCode) + " · " +
+      difficultyOf(snap.difficulty).name + " · " + snap.players.length + " 人";
     if (hudCache.room !== roomTxt) { hudCache.room = roomTxt; el.hudRoom.textContent = roomTxt; }
     var fenceTxt = Math.max(0, snap.fenceHp) + " / " + snap.fenceMax +
       ((snap.fenceShield || 0) > 0 ? " · 護盾 " + Math.ceil(snap.fenceShield) : "");
@@ -3543,15 +3854,35 @@
     }
   }
 
+  var lastEndProgress = {}; // runId+phase -> {newUnlock,newBest} 結算畫面顯示用
   function maybeShowEnd() {
     if (screen !== "game" || !snap || snap.phase === "playing") return;
     var key = (snap.runId || currentRunId || "run") + ":" + snap.phase + ":" + snap.kills + ":" + snap.wave;
     if (endShownFor === key) return;
     endShownFor = key;
-    var reward = claimRewardForRun(snap.runId || currentRunId, snap.phase, snap.wave);
     el.skillSheet.classList.remove("open"); skillSheetKey = "";
     var won = snap.phase === "won";
+    var endless = !!snap.endless;
+    var diff = difficultyOf(snap.difficulty);
     var isHost = role === "host" || role === "solo";
+    var breakdown = rewardBreakdown(snap.phase, snap.wave, snap.difficulty, endless);
+    var reward = null;
+    var progressKey = (snap.runId || currentRunId) + ":" + snap.phase;
+    if (won) {
+      // 通關先解鎖下一檔難度；錢錢延後結算，進入無盡時與無盡獎勵一次給齊
+      lastEndProgress[progressKey] = applyClearProgress(snap.difficulty, snap.wave, false);
+      setPendingClaim(snap.runId || currentRunId, "won", snap.wave, snap.difficulty, false);
+    } else {
+      reward = claimRewardForRun(snap.runId || currentRunId, snap.phase, snap.wave, snap.difficulty, endless);
+      if (!lastEndProgress[progressKey]) {
+        lastEndProgress[progressKey] = endless
+          ? applyClearProgress(snap.difficulty, snap.wave, true)
+          : { newUnlock: "", newBest: false };
+      }
+    }
+    var progress = lastEndProgress[progressKey] || { newUnlock: "", newBest: false };
+    var best = metaSave.bestEndlessWave || 0;
+    if (endless && snap.wave > prevBestForRun && snap.wave >= best) progress.newBest = true;
     var rows = snap.players.map(function (p) {
       var total = 0;
       Object.keys(p.skillCounts || {}).forEach(function (k) { total += p.skillCounts[k]; });
@@ -3561,55 +3892,92 @@
         equipIconsHtml(p.equip, p.meta) +
         '<span class="tag">Lv.' + p.level + " · 擊殺 " + p.kills + " · 技能 ×" + total + "</span></div>";
     }).join("");
+    var title = won ? "勝利！防線守住了" : endless ? "無盡結束" : "防線被攻破了";
+    var sub = won
+      ? diff.name + "難度全隊成功守滿 10 波，太厲害了！"
+      : endless
+        ? "全隊守到無盡第 " + snap.wave + " 波（" + diff.name + "難度）" +
+          (best > MAX_WAVE ? "，你的最高紀錄是第 " + best + " 波" + (progress.newBest ? "，新紀錄！" : "") : "") + "。"
+        : diff.name + "難度第 " + snap.wave + " 波被攻破……調整技能搭配，再挑戰一次吧！";
+    var rewardHtml = "";
+    if (won) {
+      rewardHtml = '<div class="reward-line">通關錢錢待結算 +' + breakdown.amount +
+        "（" + diff.name + "難度 ×" + diff.reward + "）" +
+        '<span class="small">進入無盡後，每守滿一波再 +' +
+        Math.round(ENDLESS_WAVE_REWARD * diff.reward) +
+        "，結束時一次結算；現在結算離開則立即領取" +
+        (role === "guest" ? "（先結算後再跟打無盡，將不再獲得無盡獎勵）" : "") +
+        "。目前總額 " +
+        metaSave.money.toLocaleString("zh-TW") + "</span></div>";
+    } else if (reward) {
+      var detail = endless
+        ? "通關 " + breakdown.base + " ＋ 無盡守滿 " + breakdown.bonusWaves + " 波 × " +
+          Math.round(ENDLESS_WAVE_REWARD * diff.reward) + " = " + breakdown.amount
+        : "依到達第 " + snap.wave + " 波結算（" + diff.name + "難度 ×" + diff.reward + "）";
+      rewardHtml = '<div class="reward-line">' +
+        (reward.already
+          ? "本局錢錢已結算 +" + reward.amount + "（不重複領取）"
+          : "本局獲得錢錢 +" + reward.amount) +
+        '<span class="small">' + detail + " · 目前總額 " + reward.total.toLocaleString("zh-TW") +
+        " · 普攻總加成 +" + metaPctText(basicAtkBonusForMeta(metaSave.upgrades)) +
+        "% · 回首頁後可在「技能卡強化」使用</span></div>";
+    }
+    var unlockHtml = progress.newUnlock
+      ? '<div class="unlock-line">新難度已解鎖：「' + progress.newUnlock + "」" +
+        (role === "guest" ? "回大廳後房主即可選擇，你自己開房/單人也能選。" : "回大廳或首頁即可選擇挑戰！") + "</div>"
+      : "";
     openScreen(
       '<div class="panel">' +
-        "<h2>" + (won ? "勝利！防線守住了" : "防線被攻破了") + "</h2>" +
-        '<p class="sub">' + (won
-          ? "全隊成功守滿 10 波，太厲害了！"
-          : "怪物衝破了圍欄……調整技能搭配，再挑戰一次吧！") + "</p>" +
+        "<h2>" + title + "</h2>" +
+        '<p class="sub">' + sub + "</p>" +
         '<div class="result-grid">' +
-          '<div class="result-cell"><div class="v">' + snap.wave + ' / ' + MAX_WAVE + '</div><div class="k">抵達波次</div></div>' +
+          '<div class="result-cell"><div class="v">' + (endless ? "無盡 " + snap.wave : snap.wave + " / " + MAX_WAVE) + '</div><div class="k">抵達波次</div></div>' +
           '<div class="result-cell"><div class="v">' + snap.kills + '</div><div class="k">全隊擊殺</div></div>' +
-          '<div class="result-cell"><div class="v">' + snap.players.length + ' 人</div><div class="k">合作人數</div></div>' +
+          '<div class="result-cell"><div class="v">' + diff.name + '</div><div class="k">難度 · ' + snap.players.length + " 人</div></div>" +
         "</div>" +
-        (reward
-          ? '<div class="reward-line">' +
-              (reward.already
-                ? "本局錢錢已結算 +" + reward.amount + "（不重複領取）"
-                : "本局獲得錢錢 +" + reward.amount) +
-              '<span class="small">目前總額 ' + reward.total.toLocaleString("zh-TW") +
-              " · 普攻總加成 +" + metaPctText(basicAtkBonusForMeta(metaSave.upgrades)) +
-              "% · 回首頁後可在「技能卡強化」使用</span></div>"
-          : "") +
+        unlockHtml + rewardHtml +
         '<div class="player-list">' + rows + "</div>" +
         '<div class="stack">' +
+          (won && isHost
+            ? '<button class="big-btn btn-green" id="btnEndless" type="button">進入無盡模式（第 11 波起）</button>'
+            : "") +
           (isHost
-            ? '<button class="big-btn" id="btnAgain" type="button">再來一局（全隊同步）</button>'
-            : '<div class="status-line" id="statusLine">等待房主決定是否再來一局…</div>') +
+            ? '<button class="big-btn" id="btnAgain" type="button">' + (won ? "結算並再來一局（全隊同步）" : "再來一局（全隊同步）") + "</button>"
+            : '<div class="status-line" id="statusLine">' +
+              (won ? "等待房主決定：進入無盡模式，或結算離開…" : "等待房主決定是否再來一局…") + "</div>") +
           (role === "solo"
-            ? '<button class="ghost-btn" id="btnEndHome" type="button">回首頁</button>'
-            : '<button class="ghost-btn" id="btnEndLobby" type="button">回大廳</button>') +
+            ? '<button class="ghost-btn" id="btnEndHome" type="button">' + (won ? "結算並回首頁" : "回首頁") + "</button>"
+            : '<button class="ghost-btn" id="btnEndLobby" type="button">' + (won ? "結算並回大廳" : "回大廳") + "</button>") +
         "</div>" +
       "</div>"
     );
+    function settleWon() {
+      return won ? claimRewardForRun(snap.runId || currentRunId, "won", snap.wave, snap.difficulty, false) : null;
+    }
+    var endlessBtn = $("btnEndless");
+    if (endlessBtn) endlessBtn.addEventListener("click", function () { ensureAudio(); enterEndless(); });
     var again = $("btnAgain");
-    if (again) again.addEventListener("click", function () { ensureAudio(); hostStartRun(); });
+    if (again) again.addEventListener("click", function () { ensureAudio(); settleWon(); hostStartRun(); });
     var bl = $("btnEndLobby");
     if (bl) bl.addEventListener("click", function () {
+      settleWon();
       if (role === "host") {
         S = null; snap = null;
         lobbyPlayers = lobbyPlayers.filter(function (p) { return p.online !== false || p.id === 1; });
         broadcastLobby();
         showLobby();
       } else {
-        // 客人回大廳等房主；房主重開時會收到 start 自動進場
+        // 客人回大廳等房主；房主進入無盡或重開時會自動進場
         closeScreen();
         showLobby();
-        setStatus("已回到大廳，等待房主開始下一局…");
+        setStatus(won ? "已結算通關錢錢並回到大廳，等待房主決定…" : "已回到大廳，等待房主開始下一局…");
       }
     });
     var bh = $("btnEndHome");
-    if (bh) bh.addEventListener("click", function () { leaveToHome(""); });
+    if (bh) bh.addEventListener("click", function () {
+      var c = settleWon();
+      leaveToHome(c && !c.already ? "通關錢錢 +" + c.amount + " 已結算，目前總額 " + c.total.toLocaleString("zh-TW") + "。" : "");
+    });
     if (won) sndLevel(); else tone(220, 0.5, "sawtooth", 0.06, 60);
   }
 
@@ -4462,7 +4830,17 @@
   /* ================= 啟動 ================= */
   var params = new URLSearchParams(window.location.search);
   var roomParam = (params.get("room") || "").trim().toUpperCase().slice(0, 6);
-  showHome(roomParam, roomParam ? "偵測到邀請房間 " + roomParam + "，自動加入中…" : "");
+  var pendingNote = "";
+  if (metaSave.pendingClaim && !roomParam) {
+    var pendClaim = metaSave.pendingClaim;
+    var settled = claimRewardForRun(pendClaim.runId, pendClaim.phase, pendClaim.wave,
+      pendClaim.difficulty, pendClaim.endless);
+    if (settled && !settled.already) {
+      pendingNote = "上一局待結算錢錢 +" + settled.amount + " 已入帳，目前總額 " +
+        settled.total.toLocaleString("zh-TW") + "。";
+    }
+  }
+  showHome(roomParam, roomParam ? "偵測到邀請房間 " + roomParam + "，自動加入中…" : pendingNote);
   requestAnimationFrame(frame);
   if (roomParam) joinRoom(roomParam); // 邀請連結自動加入
 
@@ -4481,11 +4859,16 @@
           claims: Object.keys(metaSave.claims || {}).length
         },
         runId: currentRunId,
+        difficulty: roomDifficulty, selectedDifficulty: selectedDifficulty,
+        unlockedDifficulty: metaSave.unlockedDifficulty || 0,
+        bestEndlessWave: metaSave.bestEndlessWave || 0,
+        pendingClaim: metaSave.pendingClaim,
         players: lobbyPlayers.map(function (p) {
           return { id: p.id, name: p.name, online: p.online, equip: sanitizeEquip(p.equip), meta: sanitizeMeta(p.meta) };
         }),
         snap: snap ? {
           phase: snap.phase, runId: snap.runId || "", wave: snap.wave, kills: snap.kills,
+          difficulty: snap.difficulty, endless: !!snap.endless,
           fenceHp: snap.fenceHp, fenceMax: snap.fenceMax, fenceShield: snap.fenceShield || 0,
           zones: (snap.zones || []).length,
           enemies: snap.enemies.length,
@@ -4554,7 +4937,11 @@
     metaCalc: function () {
       return {
         costs: META_COSTS.slice(), rewards: META_REWARDS.slice(), winReward: META_WIN_REWARD,
+        difficulties: DIFFICULTIES.map(function (d) {
+          return { id: d.id, name: d.name, hp: d.hp, speed: d.speed, count: d.count, dmg: d.dmg, reward: d.reward };
+        }),
         rewardForWave: META_REWARDS.slice(1).map(function (_, i) { return rewardForRun(false, i + 1); }),
+        rewardCalc: function (phase, wave, diffIdx, endless) { return rewardBreakdown(phase, wave, diffIdx, endless); },
         basicOneMax: basicAtkBonusForMeta({ atk: 15 }),
         basicAllMax: basicAtkBonusForMeta((function () {
           var all = {}; SKILLS.forEach(function (sk) { all[sk.id] = 15; }); return all;
@@ -4568,12 +4955,40 @@
       saveMeta();
       return { money: metaSave.money, upgrades: sanitizeMeta(metaSave.upgrades) };
     },
-    claimReward: function (runId, phase, wave) { return claimRewardForRun(runId, phase, wave); },
+    claimReward: function (runId, phase, wave, diffIdx, endless) {
+      return claimRewardForRun(runId, phase, wave, diffIdx, endless);
+    },
+    setDifficulty: function (idx) {
+      idx = sanitizeDifficulty(idx);
+      if (idx > (metaSave.unlockedDifficulty || 0)) return false;
+      selectedDifficulty = idx; roomDifficulty = idx;
+      metaSave.selectedDifficulty = idx; saveMeta();
+      if (role === "host") broadcastLobby();
+      return true;
+    },
+    setUnlocked: function (idx, best) {
+      metaSave.unlockedDifficulty = sanitizeDifficulty(idx);
+      if (typeof best === "number") metaSave.bestEndlessWave = best > MAX_WAVE ? best : 0;
+      saveMeta();
+      return metaSave.unlockedDifficulty;
+    },
+    enterEndless: function () { return enterEndless(); },
+    enemyStats: function (type) {
+      if (!S) return null;
+      var before = S.enemies.length;
+      spawnEnemy(type || "slime");
+      var e = S.enemies[S.enemies.length - 1];
+      var out = S.enemies.length > before
+        ? { type: e.type, hp: e.hp, speed: e.speed, dmg: e.dmg } : null;
+      if (out) S.enemies.splice(S.enemies.length - 1, 1);
+      return out;
+    },
     snapRoundTrip: function () {
       if (!snap) return null;
       var decoded = decodeSnap(encodeSnap(snap));
       return {
         runId: decoded.runId, fenceShield: decoded.fenceShield, zones: decoded.zones.length,
+        difficulty: decoded.difficulty, endless: decoded.endless,
         players: decoded.players.map(function (p) {
           return { id: p.id, meta: p.meta, basicAtkBonus: p.basicAtkBonus, equip: p.equip };
         })
