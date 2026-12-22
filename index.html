@@ -720,8 +720,8 @@
     { id: "frost", name: "冰霜彈頭", icon: "snow", color: "#8fe8ff", weight: 7, max: 5, element: true, short: "命中緩速控場",
       desc: function (p) { return p.frostLv === 0 ? "你的子彈命中會緩速怪物，拖慢牠們推進" : "緩速效果增強（目前 Lv." + p.frostLv + "）"; },
       apply: function (p) { p.frostLv += 1; } },
-    { id: "chain", name: "閃電鏈", icon: "chain", color: "#c9a7ff", weight: 6, max: 5, element: true, short: "命中跳電連鎖",
-      desc: function (p) { return p.chainLv === 0 ? "你的子彈命中時有機率放出閃電，跳擊附近怪物" : "閃電跳擊次數與傷害提升（目前 Lv." + p.chainLv + "）"; },
+    { id: "chain", name: "閃電鏈", icon: "chain", color: "#c9a7ff", weight: 6, max: 5, element: true, short: "命中必定跳電連鎖",
+      desc: function (p) { return "你的子彈命中必定放出閃電，跳擊附近最多 " + (p.chainLv + 1) + " 隻怪物" + (p.chainLv > 0 ? "（目前 Lv." + p.chainLv + "，跳擊傷害一併提升）" : ""); },
       apply: function (p) { p.chainLv += 1; } },
     { id: "flame", name: "烈焰彈頭", icon: "flame", color: "#ff6b35", weight: 7, max: 5, element: true, short: "命中燃燒扣血",
       desc: function (p) { return p.flameLv === 0 ? "你的子彈命中會點燃怪物，持續燃燒扣血" : "燃燒傷害與時間提升（目前 Lv." + p.flameLv + "）"; },
@@ -2130,7 +2130,7 @@
             if (owner.boomLv > 0) explode(e.x, e.y, owner.atk, owner, e.id);
             if (owner.tideLv > 0) tideSplash(e.x, e.y, owner.atk, owner, e.id);
             if (owner.earthLv > 0) earthShock(e.x, e.y, owner.atk, owner, e.id);
-            if (owner.chainLv > 0 && Math.random() < 0.3 + owner.chainLv * 0.06) chainLightning(e, owner.atk, owner);
+            if (owner.chainLv > 0) chainLightning(e, owner.atk, owner); // 閃電鏈必發：每次命中必定跳擊
             if (owner.galeLv > 0 && !b.galeExtra && Math.random() < 0.12 + owner.galeLv * 0.06) galeExtraShot(owner, b.x);
             if (b.pierce > 0) b.pierce--; else remove = true;
             break;
@@ -2337,7 +2337,7 @@
       case "pierce": return "子彈命中後可再穿透 " + me.pierce + " 隻怪物，沿直線打穿一整列。";
       case "boom": return "爆炸 Lv." + me.boomLv + "：命中時爆炸，半徑約 " + (52 + me.boomLv * 16) + "，對周圍怪物造成約 " + Math.round((0.45 + me.boomLv * 0.13) * 100) + "% 攻擊力的範圍傷害。";
       case "frost": return "冰霜 Lv." + me.frostLv + "：命中緩速怪物約 " + Math.round((1 - Math.max(0.38, 0.78 - me.frostLv * 0.09)) * 100) + "%，持續約 " + (1.1 + me.frostLv * 0.35).toFixed(1) + " 秒。";
-      case "chain": return "閃電鏈 Lv." + me.chainLv + "：命中時有 " + Math.round((0.3 + me.chainLv * 0.06) * 100) + "% 機率放出閃電，跳擊附近最多 " + me.chainLv + " 隻怪物。";
+      case "chain": return "閃電鏈 Lv." + me.chainLv + "：命中必定放出閃電，跳擊附近最多 " + me.chainLv + " 隻怪物，每跳造成約 " + Math.round((0.4 + me.chainLv * 0.1) * 100) + "% 攻擊力的傷害。";
       case "flame": return "烈焰 Lv." + me.flameLv + "：命中點燃怪物約 " + (2 + me.flameLv * 0.4).toFixed(1) + " 秒，每秒燃燒約 " + Math.round((0.12 + me.flameLv * 0.07) * 100) + "% 攻擊力的傷害。";
       case "poison": return "劇毒 Lv." + me.poisonLv + "：命中疊 1 層毒（最多 " + (4 + me.poisonLv) + " 層），每層每秒約 " + Math.round((0.05 + me.poisonLv * 0.025) * 100) + "% 攻擊力，持續 3 秒並可刷新。";
       case "gale": return "疾風 Lv." + me.galeLv + "：子彈飛行速度 +" + Math.round(me.galeLv * 9) + "%，命中時有 " + Math.round((0.12 + me.galeLv * 0.06) * 100) + "% 機率額外射出一發。";
@@ -3387,5 +3387,5 @@
   };
 })();
 </script>
-<div id="td-version" style="position:fixed;right:6px;bottom:4px;z-index:9999;font-size:10px;color:rgba(255,255,255,.45);pointer-events:none;font-family:sans-serif">v2026-12-22.3</div></body>
+<div id="td-version" style="position:fixed;right:6px;bottom:4px;z-index:9999;font-size:10px;color:rgba(255,255,255,.45);pointer-events:none;font-family:sans-serif">v2026-12-22.4</div></body>
 </html>
