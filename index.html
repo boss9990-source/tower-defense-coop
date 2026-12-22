@@ -1,0 +1,2902 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<!-- tower-defense-coop version: 2026-12-22.1 -->
+
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>直線塔防合作聯機版</title>
+<!-- 聯機傳輸（皆內嵌、無 CDN，匯出的單一 HTML 檔可直接使用）：
+     主路線 MiniRT = Supabase Realtime（Phoenix websocket，wss 443）雲端中繼；
+     備援 MiniMQTT = MQTT 3.1.1 over WebSocket，經公開 MQTT 中繼轉送。 -->
+<script>
+(function (global) {
+  "use strict";
+  function encLen(n) { var o = []; do { var b = n % 128; n = Math.floor(n / 128); if (n > 0) b |= 0x80; o.push(b); } while (n > 0); return o; }
+  function encStr(s) {
+    var b = new TextEncoder().encode(s), o = [(b.length >> 8) & 255, b.length & 255];
+    for (var i = 0; i < b.length; i++) o.push(b[i]);
+    return o;
+  }
+  function packet(type, body) {
+    var head = [type].concat(encLen(body.length));
+    var out = new Uint8Array(head.length + body.length);
+    out.set(head, 0); out.set(body, head.length);
+    return out;
+  }
+  function connect(url, opts) {
+    opts = opts || {};
+    var handlers = {}, ws = null, buf = new Uint8Array(0);
+    var closed = false, connected = false, pingTimer = null, connectTimer = null, pid = 1;
+    var client = {
+      connected: false,
+      on: function (ev, fn) { (handlers[ev] = handlers[ev] || []).push(fn); return client; },
+      subscribe: function (topic) {
+        if (!connected) return false;
+        var body = [(pid >> 8) & 255, pid & 255].concat(encStr(topic), [0]);
+        pid = (pid + 1) & 0xffff; if (!pid) pid = 1;
+        return send(packet(0x82, body));
+      },
+      publish: function (topic, payload) {
+        if (!connected) return false;
+        var head = encStr(topic), pb = new TextEncoder().encode(payload);
+        var body = new Uint8Array(head.length + pb.length);
+        body.set(head, 0); body.set(pb, head.length);
+        return send(packet(0x30, body));
+      },
+      end: function () {
+        closed = true; cleanup();
+        try { if (ws && ws.readyState === 1) ws.send(packet(0xe0, [])); } catch (e) {}
+        try { if (ws) ws.close(); } catch (e) {}
+        connected = false; client.connected = false;
+      }
+    };
+    function emit(ev, a, b) { (handlers[ev] || []).slice().forEach(function (fn) { try { fn(a, b); } catch (e) {} }); }
+    function send(bytes) { try { if (ws && ws.readyState === 1) { ws.send(bytes); return true; } } catch (e) {} return false; }
+    function cleanup() {
+      if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+      if (connectTimer) { clearTimeout(connectTimer); connectTimer = null; }
+    }
+    function fireClose() {
+      connected = false; client.connected = false; cleanup();
+      if (!closed) { closed = true; emit("close"); }
+    }
+    connectTimer = setTimeout(function () {
+      if (!connected) {
+        emit("error", new Error("connect timeout"));
+        try { if (ws) ws.close(); } catch (e) {}
+        fireClose();
+      }
+    }, opts.connectTimeout || 8000);
+    try { ws = new WebSocket(url, ["mqtt"]); }
+    catch (e) { setTimeout(function () { emit("error", e); fireClose(); }, 0); return client; }
+    ws.binaryType = "arraybuffer";
+    ws.onopen = function () {
+      var cid = opts.clientId || ("td-" + Math.random().toString(36).slice(2, 12));
+      var body = encStr("MQTT").concat([4, 0x02, 0, 30], encStr(cid));
+      send(packet(0x10, body));
+    };
+    ws.onmessage = function (ev) {
+      var chunk = new Uint8Array(ev.data);
+      var nb = new Uint8Array(buf.length + chunk.length);
+      nb.set(buf, 0); nb.set(chunk, buf.length); buf = nb;
+      parse();
+    };
+    ws.onerror = function (e) { emit("error", e); };
+    ws.onclose = function () { fireClose(); };
+    function parse() {
+      for (;;) {
+        if (buf.length < 2) return;
+        var mult = 1, len = 0, i = 1, b;
+        do {
+          if (i >= buf.length) return;
+          b = buf[i++]; len += (b & 127) * mult; mult *= 128;
+          if (i > 5) { buf = new Uint8Array(0); return; }
+        } while (b & 128);
+        if (buf.length < i + len) return;
+        var pkt = buf.slice(0, i + len);
+        buf = buf.slice(i + len);
+        handle(pkt, i);
+      }
+    }
+    function handle(pkt, off) {
+      var type = pkt[0] >> 4;
+      if (type === 2) { // CONNACK
+        if (pkt[off + 1] !== 0) {
+          emit("error", new Error("connack rc=" + pkt[off + 1]));
+          try { ws.close(); } catch (e) {}
+          fireClose();
+          return;
+        }
+        connected = true; client.connected = true;
+        if (connectTimer) { clearTimeout(connectTimer); connectTimer = null; }
+        pingTimer = setInterval(function () { send(packet(0xc0, [])); }, 15000);
+        emit("connect");
+      } else if (type === 3) { // PUBLISH (QoS0)
+        var tl = (pkt[off] << 8) | pkt[off + 1];
+        var topic = new TextDecoder().decode(pkt.slice(off + 2, off + 2 + tl));
+        var payload = new TextDecoder().decode(pkt.slice(off + 2 + tl));
+        emit("message", topic, payload);
+      }
+      // SUBACK / PINGRESP 不需處理
+    }
+    return client;
+  }
+  global.MiniMQTT = { connect: connect };
+})(typeof window !== "undefined" ? window : globalThis);
+</script>
+<script>
+/* MiniRT：內嵌的 Supabase Realtime（Phoenix websocket）客戶端。
+   頻道 tower-defense:<房間碼>，broadcast 事件 g/h/w 對應原本 MQTT 的三個 topic：
+   g=客人→房主，h=房主廣播，w=房主→指定客人（以 payload.to 過濾，只收給自己的）。
+   broadcast self:false 自己不收自己的訊息。介面與 MiniMQTT 相同，協定邏輯共用。 */
+(function (global) {
+  "use strict";
+  function connect(opts) {
+    opts = opts || {};
+    var handlers = {}, ws = null;
+    var closed = false, connected = false, pingTimer = null, connectTimer = null, ref = 0;
+    var topic = "realtime:" + opts.channel;
+    var subs = {}; // broadcast event -> {topic, cid}
+    function eventOf(t) {
+      if (/\/g$/.test(t)) return { ev: "g", cid: "" };
+      if (/\/h$/.test(t)) return { ev: "h", cid: "" };
+      var m = /\/w\/([^/]+)$/.exec(t);
+      if (m) return { ev: "w", cid: m[1] };
+      return { ev: t, cid: "" };
+    }
+    var client = {
+      connected: false,
+      on: function (ev, fn) { (handlers[ev] = handlers[ev] || []).push(fn); return client; },
+      subscribe: function (t) {
+        var e = eventOf(t);
+        subs[e.ev] = { topic: t, cid: e.cid };
+        return true;
+      },
+      publish: function (t, payload) {
+        if (!connected || !ws || ws.readyState !== 1) return false;
+        var msg;
+        try { msg = JSON.parse(payload); } catch (e) { return false; }
+        var e = eventOf(t);
+        if (e.ev === "w") msg.to = e.cid;
+        return send({ topic: topic, event: "broadcast",
+          payload: { type: "broadcast", event: e.ev, payload: msg }, ref: null });
+      },
+      end: function () {
+        closed = true; cleanup();
+        try { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ topic: topic, event: "phx_leave", payload: {}, ref: String(++ref) })); } catch (e) {}
+        try { if (ws) ws.close(); } catch (e) {}
+        connected = false; client.connected = false;
+      }
+    };
+    function emit(ev, a, b) { (handlers[ev] || []).slice().forEach(function (fn) { try { fn(a, b); } catch (e) {} }); }
+    function send(obj) { try { if (ws && ws.readyState === 1) { ws.send(JSON.stringify(obj)); return true; } } catch (e) {} return false; }
+    function cleanup() {
+      if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+      if (connectTimer) { clearTimeout(connectTimer); connectTimer = null; }
+    }
+    function fireClose() {
+      connected = false; client.connected = false; cleanup();
+      if (!closed) { closed = true; emit("close"); }
+    }
+    var joinRef = String(++ref);
+    connectTimer = setTimeout(function () {
+      if (!connected) {
+        emit("error", new Error("connect timeout"));
+        try { if (ws) ws.close(); } catch (e) {}
+        fireClose();
+      }
+    }, opts.connectTimeout || 8000);
+    try { ws = new WebSocket(opts.url); }
+    catch (e) { setTimeout(function () { emit("error", e); fireClose(); }, 0); return client; }
+    ws.onopen = function () {
+      send({ topic: topic, event: "phx_join",
+        payload: { config: { broadcast: { ack: false, self: false }, presence: { key: "" }, postgres_changes: [], private: false },
+                   access_token: opts.key },
+        ref: joinRef });
+    };
+    ws.onmessage = function (ev) {
+      var m;
+      try { m = JSON.parse(ev.data); } catch (e) { return; }
+      if (!m || (m.topic !== topic && m.topic !== "phoenix")) return;
+      if (m.event === "phx_reply" && m.ref === joinRef) {
+        if (m.payload && m.payload.status === "ok") {
+          if (!connected) {
+            connected = true; client.connected = true;
+            if (connectTimer) { clearTimeout(connectTimer); connectTimer = null; }
+            pingTimer = setInterval(function () {
+              send({ topic: "phoenix", event: "heartbeat", payload: {}, ref: String(++ref) });
+            }, 20000);
+            emit("connect");
+          }
+        } else {
+          emit("error", new Error("join rejected"));
+          try { ws.close(); } catch (e) {}
+          fireClose();
+        }
+        return;
+      }
+      if (m.event === "broadcast" && m.payload && m.payload.type === "broadcast") {
+        var sub = subs[m.payload.event];
+        if (!sub) return;
+        var data = m.payload.payload;
+        if (!data || typeof data !== "object") return;
+        if (m.payload.event === "w" && data.to !== sub.cid) return; // 給別人的 welcome/reject
+        emit("message", sub.topic, JSON.stringify(data));
+        return;
+      }
+      if (m.event === "phx_error" || m.event === "phx_close") {
+        try { ws.close(); } catch (e) {}
+        fireClose();
+      }
+    };
+    ws.onerror = function (e) { emit("error", e); };
+    ws.onclose = function () { fireClose(); };
+    return client;
+  }
+  global.MiniRT = { connect: connect };
+})(typeof window !== "undefined" ? window : globalThis);
+</script>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+    background:
+      radial-gradient(900px 600px at 12% -10%, rgba(45,140,120,.38), transparent 60%),
+      radial-gradient(820px 620px at 112% 112%, rgba(255,140,60,.20), transparent 55%),
+      #0d1b24;
+    color: #eef7f2;
+    overflow-x: hidden;
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+  }
+  button, input { font-family: inherit; }
+  button { cursor: pointer; }
+  .app {
+    min-height: calc(100dvh - max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    display: flex; align-items: stretch; justify-content: center;
+  }
+  .stage {
+    position: relative;
+    width: min(100vw, 540px);
+    height: calc(100dvh - max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    min-height: 560px;
+    overflow: hidden;
+    background: #4c8a6d;
+    user-select: none;
+    container-type: inline-size;
+  }
+  @media (min-width: 700px) {
+    .app { align-items: center; padding: 14px 0; }
+    .stage {
+      height: min(calc(100dvh - 28px - max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))), 880px);
+      border-radius: 24px;
+      box-shadow: 0 24px 60px rgba(0,0,0,.55), 0 0 0 3px rgba(255,255,255,.08);
+    }
+  }
+  canvas#game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+  /* ---------- HUD ---------- */
+  .hud { position: absolute; top: 0; left: 0; right: 0; z-index: 5; padding: 8px 8px 0; pointer-events: none; display: none; }
+  .hud.on { display: block; }
+  .hud-top { display: flex; gap: 6px; align-items: stretch; }
+  .hud-box {
+    background: rgba(10,26,34,.80); border: 2px solid rgba(255,255,255,.16);
+    border-radius: 13px; padding: 6px 10px; backdrop-filter: blur(4px);
+  }
+  .wave-box { flex: 0 0 auto; text-align: center; }
+  .wave-box .w { font-size: 17px; font-weight: 900; color: #ff9d5c; line-height: 1.1; white-space: nowrap; }
+  .wave-box .r { font-size: 11px; font-weight: 700; color: #b9d6c8; white-space: nowrap; }
+  .fence-box { flex: 1 1 auto; min-width: 0; }
+  .fence-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .fence-top .lab { font-size: 12px; font-weight: 900; color: #ffe9b0; white-space: nowrap; }
+  .fence-top .val { font-size: 12px; font-weight: 800; color: #fff; white-space: nowrap; }
+  .bar { margin-top: 4px; height: 12px; border-radius: 999px; background: rgba(255,255,255,.16); border: 1px solid rgba(0,0,0,.35); overflow: hidden; }
+  .bar > div { height: 100%; width: 100%; border-radius: 999px; transition: width .2s ease; }
+  #fenceFill { background: linear-gradient(90deg, #57d977, #b7f26d); }
+  #fenceFill.low { background: linear-gradient(90deg, #ff6b4a, #ffb03a); }
+  .icon-btn {
+    pointer-events: auto; flex: 0 0 auto; width: 42px; min-height: 42px;
+    display: grid; place-items: center; border-radius: 12px;
+    border: 2px solid rgba(255,255,255,.18); background: rgba(10,26,34,.80);
+    color: #eef7f2; font-weight: 900; font-size: 11px; backdrop-filter: blur(4px); padding: 2px;
+  }
+  .icon-btn:active { transform: scale(.94); }
+  @container (max-width: 430px) {
+    .hud { padding: 7px 6px 0; }
+    .hud-top { gap: 4px; }
+    .hud-box { padding: 5px 7px; border-radius: 11px; }
+    .wave-box .w { font-size: 14.5px; }
+    .wave-box .r { font-size: 10px; }
+    .fence-top { gap: 4px; }
+    .fence-top .lab, .fence-top .val { font-size: 11px; }
+    .icon-btn { width: 37px; min-height: 44px; font-size: 10px; border-radius: 11px; }
+    .skill-slot { width: 32px; height: 32px; }
+    .skill-slot svg { width: 18px; height: 18px; }
+  }
+  .players-row { display: flex; gap: 5px; margin-top: 6px; flex-wrap: wrap; }
+  .pchip {
+    display: flex; align-items: center; gap: 5px; min-width: 0;
+    background: rgba(10,26,34,.74); border: 1.5px solid rgba(255,255,255,.14);
+    border-radius: 999px; padding: 3px 9px 3px 5px; font-size: 11.5px; font-weight: 800; color: #e8f4ee;
+    backdrop-filter: blur(4px); max-width: 100%;
+  }
+  .pchip .dot { width: 13px; height: 13px; border-radius: 50%; flex: 0 0 auto; border: 2px solid rgba(255,255,255,.65); }
+  .pchip .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 84px; }
+  .pchip .lv { color: #ffd94d; white-space: nowrap; }
+  .pchip.me { border-color: rgba(255,217,77,.75); }
+  .pchip.off { opacity: .45; }
+  .pchip .choosing { color: #8fe8ff; white-space: nowrap; }
+  .myxp { margin-top: 6px; display: flex; align-items: center; gap: 7px; }
+  .myxp .lab { font-size: 11.5px; font-weight: 900; color: #bfe9ff; white-space: nowrap; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
+  .myxp .bar { flex: 1; margin-top: 0; height: 10px; background: rgba(10,26,34,.55); }
+  #xpFill { background: linear-gradient(90deg, #39d5f0, #7bf1c8); width: 0%; }
+
+  /* 第二列：左邊玩家/經驗，右上角自己的技能被動欄 */
+  .hud-second { display: flex; gap: 8px; align-items: flex-start; margin-top: 6px; }
+  .hud-left { flex: 1 1 auto; min-width: 0; }
+  .hud-left .players-row { margin-top: 0; }
+  .skill-bar-wrap { position: relative; flex: 0 1 auto; max-width: 48%; }
+  .skill-bar-lab { font-size: 10.5px; font-weight: 900; color: #ffe9b0; text-align: right; text-shadow: 0 1px 4px rgba(0,0,0,.75); margin-bottom: 3px; letter-spacing: .04em; }
+  .skill-bar { display: flex; flex-wrap: wrap; gap: 5px; justify-content: flex-end; }
+  .skill-slot {
+    --accent: #ffd94d; --rarity: #b8c9d9;
+    pointer-events: auto; position: relative; width: 34px; height: 34px; padding: 0;
+    display: grid; place-items: center; border-radius: 10px;
+    border: 2.5px solid var(--rarity);
+    background: rgba(10,26,34,.84); color: var(--accent);
+    backdrop-filter: blur(4px); box-shadow: 0 3px 9px rgba(0,0,0,.35);
+  }
+  .skill-slot svg { width: 20px; height: 20px; fill: currentColor; pointer-events: none; }
+  .skill-slot:active { transform: scale(.92); }
+  .skill-slot.sel { box-shadow: 0 0 0 2px rgba(255,255,255,.85), 0 3px 9px rgba(0,0,0,.35); }
+  .skill-slot .stack-badge {
+    position: absolute; top: -7px; right: -7px; min-width: 18px; height: 16px; padding: 0 4px;
+    display: grid; place-items: center; border-radius: 999px;
+    background: #ffd94d; color: #4a2c00; border: 1.5px solid rgba(10,26,34,.85);
+    font-size: 10px; font-weight: 900; line-height: 1; pointer-events: none;
+  }
+  .skill-slot.new { animation: skillNew 1.7s ease; }
+  @keyframes skillNew {
+    0%, 100% { transform: scale(1); box-shadow: 0 3px 9px rgba(0,0,0,.35); }
+    18%, 55% { transform: scale(1.28); box-shadow: 0 0 0 3px #fff, 0 0 18px 5px var(--accent); }
+    36%, 75% { transform: scale(1.08); box-shadow: 0 0 0 2px #fff, 0 0 10px 2px var(--accent); }
+  }
+  .skill-empty {
+    pointer-events: none; font-size: 11px; font-weight: 800; color: #c9e2d4; white-space: nowrap;
+    background: rgba(10,26,34,.66); border: 1.5px dashed rgba(255,255,255,.32);
+    border-radius: 999px; padding: 5px 10px; backdrop-filter: blur(4px);
+  }
+  .skill-detail {
+    --accent: #ffd94d; --rarity: #b8c9d9;
+    display: none; position: absolute; right: 0; top: calc(100% + 7px); z-index: 20;
+    width: min(240px, 74vw); pointer-events: auto;
+    background: linear-gradient(180deg, rgba(23,56,74,.97), rgba(16,40,54,.97));
+    border: 2.5px solid var(--rarity); border-radius: 15px; padding: 11px 13px;
+    box-shadow: 0 14px 34px rgba(0,0,0,.55); text-align: left;
+  }
+  .skill-detail.open { display: block; animation: pop .22s cubic-bezier(.2,1.4,.4,1); }
+  .skill-detail .d-head { display: flex; align-items: center; gap: 8px; }
+  .skill-detail .d-icon { flex: 0 0 auto; width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; border: 2px solid var(--rarity); color: var(--accent); background: rgba(255,255,255,.06); }
+  .skill-detail .d-icon svg { width: 19px; height: 19px; fill: currentColor; }
+  .skill-detail .d-name { flex: 1 1 auto; min-width: 0; font-size: 15.5px; font-weight: 900; color: #fff; }
+  .skill-detail .d-close { flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.35); background: transparent; color: #e2f0e8; font-weight: 900; font-size: 13px; line-height: 1; padding: 0; }
+  .skill-detail .d-chips { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 7px; }
+  .skill-detail .d-chip { font-size: 11px; font-weight: 900; padding: 1px 8px; border-radius: 999px; border: 1.5px solid var(--rarity); color: var(--rarity); }
+  .skill-detail .d-chip.count { border-color: rgba(255,217,77,.65); color: #ffd94d; }
+  .skill-detail .d-effect { margin-top: 7px; font-size: 13px; font-weight: 600; color: #dff2e8; line-height: 1.55; }
+  .skill-detail .d-hint { margin-top: 6px; font-size: 11px; font-weight: 700; color: #8fb3a2; }
+
+  .banner {
+    position: absolute; top: 21%; left: 0; right: 0; z-index: 6; text-align: center;
+    pointer-events: none; opacity: 0; transform: scale(.85);
+    transition: opacity .25s ease, transform .25s ease; padding: 0 12px;
+  }
+  .banner.show { opacity: 1; transform: scale(1); }
+  .banner-main { font-size: clamp(28px, 9cqw, 44px); font-weight: 900; letter-spacing: .05em; color: #fff; text-shadow: 0 3px 0 #b3541e, 0 6px 18px rgba(0,0,0,.5); }
+  .banner-sub { margin-top: 2px; font-weight: 900; font-size: 15px; color: #ffe9b0; text-shadow: 0 2px 6px rgba(0,0,0,.65); }
+  .drag-hint {
+    position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 4;
+    pointer-events: none; background: rgba(10,26,34,.68); color: #dff2e8;
+    font-size: 12px; font-weight: 700; padding: 5px 13px; border-radius: 999px;
+    white-space: nowrap; transition: opacity .6s ease; display: none;
+  }
+  .drag-hint.on { display: block; }
+  .drag-hint.fade { opacity: 0; }
+
+  /* ---------- Screens / overlays ---------- */
+  .screen {
+    position: absolute; inset: 0; z-index: 10; display: none;
+    align-items: center; justify-content: center; padding: 14px 12px;
+    background: rgba(8,20,28,.58); backdrop-filter: blur(3px);
+    overflow-y: auto;
+  }
+  .screen.open { display: flex; }
+  .panel {
+    width: 100%; max-width: 430px; margin: auto;
+    background: linear-gradient(180deg, #17384a, #102836);
+    border: 3px solid rgba(255,255,255,.16); border-radius: 22px;
+    padding: 20px 18px; text-align: center;
+    box-shadow: 0 20px 50px rgba(0,0,0,.5);
+    animation: pop .28s cubic-bezier(.2,1.4,.4,1);
+  }
+  @keyframes pop { from { transform: scale(.88) translateY(14px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .panel h1 { margin: 0 0 2px; font-size: 29px; font-weight: 900; letter-spacing: .03em; color: #ffd94d; text-shadow: 0 3px 0 rgba(0,0,0,.35); }
+  .panel h2 { margin: 0 0 4px; font-size: 25px; font-weight: 900; color: #ffd94d; text-shadow: 0 3px 0 rgba(0,0,0,.35); }
+  .panel .sub { margin: 0 0 13px; color: #b9d6c8; font-size: 13.5px; font-weight: 500; line-height: 1.6; }
+  .field-lab { display: block; text-align: left; font-size: 12.5px; font-weight: 900; color: #9fc4b2; margin: 0 0 5px 2px; }
+  .text-in {
+    width: 100%; min-height: 48px; padding: 11px 14px; border-radius: 13px;
+    border: 2px solid rgba(255,255,255,.22); background: rgba(255,255,255,.07);
+    color: #fff; font-size: 16px; font-weight: 700; outline: none;
+  }
+  .text-in:focus { border-color: #ffd94d; }
+  .text-in::placeholder { color: #7fa292; font-weight: 500; }
+  .code-in { text-transform: uppercase; letter-spacing: .35em; text-align: center; font-size: 20px; font-weight: 900; }
+  .big-btn {
+    display: inline-block; width: 100%; min-height: 54px; padding: 13px 20px; border: none; border-radius: 999px;
+    background: linear-gradient(180deg, #ffb03a, #f07d1a); color: #fff;
+    font-size: 18px; font-weight: 900; letter-spacing: .06em;
+    box-shadow: 0 6px 0 #b3541e, 0 12px 24px rgba(0,0,0,.4); text-shadow: 0 2px 2px rgba(0,0,0,.25);
+    transition: transform .08s ease, box-shadow .08s ease, filter .15s ease;
+  }
+  .big-btn:hover:not(:disabled) { filter: brightness(1.06); }
+  .big-btn:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 2px 0 #b3541e, 0 6px 14px rgba(0,0,0,.4); }
+  .big-btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn-green { background: linear-gradient(180deg, #4ed07a, #2da85c); box-shadow: 0 6px 0 #1e7a40, 0 12px 24px rgba(0,0,0,.4); }
+  .btn-green:active:not(:disabled) { box-shadow: 0 2px 0 #1e7a40, 0 6px 14px rgba(0,0,0,.4); }
+  .ghost-btn {
+    display: inline-block; min-height: 46px; padding: 10px 24px; border-radius: 999px;
+    background: transparent; border: 2px solid rgba(255,255,255,.35);
+    color: #e2f0e8; font-size: 15px; font-weight: 800;
+  }
+  .ghost-btn:active { transform: scale(.97); }
+  .stack { display: grid; gap: 10px; margin-top: 12px; }
+  .or-row { display: flex; align-items: center; gap: 10px; color: #7fa292; font-size: 12px; font-weight: 800; margin: 14px 0 2px; }
+  .or-row::before, .or-row::after { content: ""; flex: 1; height: 1.5px; background: rgba(255,255,255,.14); }
+  .join-row { display: flex; gap: 8px; }
+  .join-row .text-in { flex: 1; min-width: 0; }
+  .join-row .big-btn { width: auto; flex: 0 0 auto; padding: 13px 22px; }
+  .howto { text-align: left; margin: 14px auto 2px; display: grid; gap: 7px; font-size: 13px; font-weight: 500; color: #c9e2d4; line-height: 1.55; }
+  .howto .row { display: flex; gap: 9px; align-items: flex-start; }
+  .howto .dot { flex: 0 0 auto; width: 22px; height: 22px; border-radius: 7px; margin-top: 1px; display: grid; place-items: center; background: rgba(255,217,77,.16); border: 1.5px solid rgba(255,217,77,.45); color: #ffd94d; font-weight: 900; font-size: 12px; }
+  .status-line { min-height: 20px; margin-top: 10px; font-size: 13px; font-weight: 800; color: #8fe8ff; line-height: 1.5; }
+  .status-line.err { color: #ff9d8a; }
+  .room-code {
+    font-size: 40px; font-weight: 900; letter-spacing: .28em; text-indent: .28em; color: #fff;
+    background: rgba(255,255,255,.07); border: 2.5px dashed rgba(255,217,77,.6);
+    border-radius: 16px; padding: 8px 6px 10px; margin: 6px 0 10px; line-height: 1.15;
+  }
+  .player-list { display: grid; gap: 8px; margin: 12px 0 4px; text-align: left; }
+  .player-row {
+    display: flex; align-items: center; gap: 10px; min-height: 48px;
+    background: rgba(255,255,255,.06); border: 1.5px solid rgba(255,255,255,.11);
+    border-radius: 14px; padding: 7px 13px; font-weight: 800; font-size: 15px;
+  }
+  .player-row .dot { width: 20px; height: 20px; border-radius: 50%; border: 2.5px solid rgba(255,255,255,.7); flex: 0 0 auto; }
+  .player-row .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .player-row .tag { font-size: 11px; font-weight: 900; padding: 2px 9px; border-radius: 999px; background: rgba(255,217,77,.2); color: #ffd94d; border: 1.5px solid rgba(255,217,77,.5); white-space: nowrap; }
+  .player-row .tag.off { background: rgba(255,107,74,.16); color: #ff9d8a; border-color: rgba(255,107,74,.5); }
+  .player-row.empty { opacity: .45; border-style: dashed; }
+  .player-row.empty .dot { background: transparent; border-color: rgba(255,255,255,.35); }
+  .result-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 14px; }
+  .result-cell { background: rgba(255,255,255,.07); border: 1.5px solid rgba(255,255,255,.12); border-radius: 14px; padding: 9px 4px; }
+  .result-cell .v { font-size: 20px; font-weight: 900; color: #fff; }
+  .result-cell .k { font-size: 11.5px; font-weight: 700; color: #9fc4b2; margin-top: 2px; }
+  .toast {
+    position: absolute; left: 50%; bottom: 54px; transform: translateX(-50%) translateY(8px); z-index: 30;
+    background: rgba(10,26,34,.92); border: 2px solid rgba(255,217,77,.55); color: #fff;
+    font-size: 13.5px; font-weight: 800; padding: 9px 16px; border-radius: 999px;
+    opacity: 0; pointer-events: none; transition: opacity .25s ease, transform .25s ease;
+    max-width: 92%; text-align: center; line-height: 1.45;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* skill sheet: only own turret pauses, game continues behind */
+  .skill-sheet {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 12; display: none;
+    padding: 12px 12px calc(12px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    background: linear-gradient(180deg, rgba(8,20,28,0), rgba(8,20,28,.82) 26%);
+  }
+  .skill-sheet.open { display: block; }
+  .skill-head { text-align: center; margin-bottom: 9px; }
+  .skill-head .t { font-size: 21px; font-weight: 900; color: #ffd94d; text-shadow: 0 2px 0 rgba(0,0,0,.4), 0 4px 14px rgba(0,0,0,.6); }
+  .skill-head .s { font-size: 12.5px; font-weight: 700; color: #dff2e8; text-shadow: 0 1px 5px rgba(0,0,0,.8); margin-top: 1px; }
+  .skill-cards { display: grid; gap: 8px; max-width: 460px; margin: 0 auto; }
+  .skill-card {
+    --accent: #ffd94d;
+    display: flex; align-items: center; gap: 12px; text-align: left; width: 100%; min-height: 66px;
+    padding: 10px 14px; border-radius: 16px;
+    background: linear-gradient(180deg, rgba(23,56,74,.96), rgba(16,40,54,.96));
+    border: 2.5px solid var(--accent); color: #eef7f2;
+    box-shadow: 0 8px 20px rgba(0,0,0,.45);
+    animation: cardIn .32s cubic-bezier(.2,1.4,.4,1) backwards;
+  }
+  .skill-card:nth-child(2) { animation-delay: .06s; }
+  .skill-card:nth-child(3) { animation-delay: .12s; }
+  @keyframes cardIn { from { transform: translateY(16px) scale(.95); opacity: 0; } to { transform: none; opacity: 1; } }
+  .skill-card:active { transform: scale(.97); }
+  .skill-icon { flex: 0 0 auto; width: 46px; height: 46px; border-radius: 13px; display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 22%, transparent); border: 2px solid var(--accent); color: var(--accent); }
+  .skill-icon svg { width: 27px; height: 27px; fill: currentColor; }
+  .skill-body { flex: 1 1 auto; min-width: 0; }
+  .skill-name { font-size: 16px; font-weight: 900; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  .skill-lv { font-size: 11px; font-weight: 900; color: #102836; background: var(--accent); border-radius: 999px; padding: 1px 8px; }
+  .skill-desc { font-size: 13px; color: #c4ddd0; font-weight: 500; line-height: 1.45; margin-top: 1px; display: block; }
+  .skill-actions { max-width: 460px; margin: 9px auto 0; }
+  .reroll-btn {
+    width: 100%; min-height: 50px; padding: 11px 18px; border-radius: 999px;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    background: linear-gradient(180deg, #1e7f8c, #14616e);
+    border: 2.5px solid #6fe3d4; color: #eafffb;
+    font-size: 16px; font-weight: 900; letter-spacing: .05em;
+    box-shadow: 0 5px 0 #0b3d47, 0 10px 20px rgba(0,0,0,.4);
+    text-shadow: 0 1px 2px rgba(0,0,0,.3);
+    transition: transform .08s ease, box-shadow .08s ease, filter .15s ease, opacity .15s ease;
+  }
+  .reroll-btn svg { width: 20px; height: 20px; fill: currentColor; flex: 0 0 auto; }
+  .reroll-btn:hover:not(:disabled) { filter: brightness(1.08); }
+  .reroll-btn:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 2px 0 #0b3d47, 0 6px 14px rgba(0,0,0,.4); }
+  .reroll-btn:disabled { opacity: .55; cursor: wait; }
+  @media (max-height: 700px) {
+    .skill-card { min-height: 58px; padding: 8px 12px; }
+    .skill-icon { width: 40px; height: 40px; }
+    .reroll-btn { min-height: 46px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .panel, .skill-card, .skill-slot.new, .skill-detail.open { animation: none; }
+    .banner, .bar > div, .toast { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="stage" id="stage">
+    <canvas id="game" width="480" height="800" aria-label="直線塔防合作聯機版遊戲畫面"></canvas>
+
+    <div class="hud" id="hud">
+      <div class="hud-top">
+        <div class="hud-box wave-box">
+          <div class="w" id="hudWave">第 1 / 10 波</div>
+          <div class="r" id="hudRoom">房間 ---- · 1 人</div>
+        </div>
+        <div class="hud-box fence-box">
+          <div class="fence-top"><span class="lab">共享防線</span><span class="val" id="hudFence">520 / 520</span></div>
+          <div class="bar"><div id="fenceFill"></div></div>
+        </div>
+        <button class="icon-btn" id="btnFx" type="button" aria-label="切換特效強度">特效<br>中</button>
+        <button class="icon-btn" id="btnSound" type="button" aria-label="切換音效開關" aria-pressed="true">音效<br>開</button>
+        <button class="icon-btn" id="btnLeave" type="button" aria-label="離開對局">離開</button>
+      </div>
+      <div class="hud-second">
+        <div class="hud-left">
+          <div class="players-row" id="playersRow"></div>
+          <div class="myxp">
+            <span class="lab" id="myXpLab">Lv.1 經驗 0 / 6</span>
+            <div class="bar"><div id="xpFill"></div></div>
+          </div>
+        </div>
+        <div class="skill-bar-wrap">
+          <div class="skill-bar-lab">我的技能被動</div>
+          <div class="skill-bar" id="skillBar" aria-label="目前選擇的技能被動"></div>
+          <div class="skill-detail" id="skillDetail"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="banner" id="banner">
+      <div class="banner-main" id="bannerMain">第 1 波</div>
+      <div class="banner-sub" id="bannerSub"></div>
+    </div>
+    <div class="drag-hint" id="dragHint">拖曳移動砲台，對準怪物直射</div>
+
+    <div class="skill-sheet" id="skillSheet">
+      <div class="skill-head">
+        <div class="t" id="skillTitle">升等！挑選技能</div>
+        <div class="s" id="skillSub">只有你的砲台暫停，隊友繼續戰鬥中</div>
+      </div>
+      <div class="skill-cards" id="skillCards"></div>
+      <div class="skill-actions">
+        <button class="reroll-btn" id="btnReroll" type="button" aria-label="洗牌，重新隨機三個技能">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg>
+          <span id="rerollLab">洗牌換一組技能</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="screen" id="screen"></div>
+    <div class="toast" id="toast" role="status"></div>
+  </div>
+</div>
+<script>
+(function () {
+  "use strict";
+
+  /* ================= 常數 ================= */
+  var W = 480, H = 800;
+  var LANE_L = 62, LANE_R = 418;
+  var FENCE_Y = 596;
+  var TURRET_ROWS = [676, 716, 676, 716];
+  var WAVE_LEN = 22, MAX_WAVE = 10, MAX_PLAYERS = 4;
+  /* 連線路線：主路線走自己的 Supabase Realtime 雲端中繼（wss 443，一般網路不擋；
+     publishable key 是公開用戶端金鑰，本來就設計給瀏覽器使用），
+     公開 MQTT 中繼（非常用連接埠）保留為備援。
+     房主同時連全部路線橋接，客人依序嘗試，連上哪條就用哪條。 */
+  var SUPA_HOST = "fwskocqrhkbnwwibvvov.supabase.co";
+  var SUPA_KEY = "sb_publishable_mSLnZZ-2AM1E--dIykfkpw_9EUQxtGm";
+  var ROUTES = [
+    { kind: "supabase", name: "雲端中繼" },
+    { kind: "mqtt", name: "EMQX 備援", url: "wss://broker.emqx.io:8084/mqtt" },
+    { kind: "mqtt", name: "HiveMQ 備援", url: "wss://broker.hivemq.com:8884/mqtt" },
+    { kind: "mqtt", name: "EMQX 備援 2", url: "wss://broker-cn.emqx.io:8084/mqtt" },
+    { kind: "mqtt", name: "Mosquitto 備援", url: "wss://test.mosquitto.org:8081/mqtt" }
+  ];
+  var COLORS = ["#ffb03a", "#39d5f0", "#ff7ab6", "#8fe388"];
+  var COLOR_NAMES = ["橘", "藍", "粉", "綠"];
+
+  var canvas = document.getElementById("game");
+  var ctx = canvas.getContext("2d");
+  var stage = document.getElementById("stage");
+
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function rand(a, b) { return a + Math.random() * (b - a); }
+  function dist2(ax, ay, bx, by) { var dx = ax - bx, dy = ay - by; return dx * dx + dy * dy; }
+  function fmtNum(n) { n = Math.round(n); return n >= 10000 ? (n / 1000).toFixed(1).replace(/\.0$/, "") + "K" : String(n); }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function xpForLevel(lv) { return Math.round(6 + (lv - 1) * 4.5 + Math.pow(lv - 1, 1.55) * 2.2); }
+
+  var ICONS = {
+    sword: '<svg viewBox="0 0 24 24"><path d="M20.7 3.3a1 1 0 0 0-1.4 0L6 16.6V21h4.4L23.7 7.7a1 1 0 0 0 0-1.4l-3-3zM7.6 19.4H5.6v-2l11.6-11.6 2 2L7.6 19.4z" transform="scale(.92) translate(1,1)"/></svg>',
+    bolt: '<svg viewBox="0 0 24 24"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2z"/></svg>',
+    triple: '<svg viewBox="0 0 24 24"><path d="M12 2l2.4 4.2h-1.7v9.6h-1.4V6.2H9.6L12 2zM4.6 5.4 8 8.6 6.5 9.4l4 8.7-1.3.6-4-8.7-1.5.8.9-5.4zM19.4 5.4l.9 5.4-1.5-.8-4 8.7-1.3-.6 4-8.7L16 8.6l3.4-3.2zM7 21.5h10v-2H7v2z"/></svg>',
+    pierce: '<svg viewBox="0 0 24 24"><path d="M21 12l-6-5v3H4v4h11v3l6-5zM6 4h2.5v16H6z"/></svg>',
+    boom: '<svg viewBox="0 0 24 24"><path d="M12 1.8l2 5.4 5-3-2.6 5.2 5.7.6-4.8 3.2 4 4.2-5.7-.9.4 5.8L12 18.2l-4 4.1.4-5.8-5.7.9 4-4.2L1.9 10l5.7-.6L5 4.2l5 3 2-5.4z"/></svg>',
+    snow: '<svg viewBox="0 0 24 24"><path d="M11 2h2v6.2l4.6-2.7 1 1.8L14 10v4l4.6 2.7-1 1.8L13 15.8V22h-2v-6.2l-4.6 2.7-1-1.8L10 14v-4L5.4 7.3l1-1.8L11 8.2V2z"/></svg>',
+    heart: '<svg viewBox="0 0 24 24"><path d="M12 21.4S3.6 15.6 3.6 9.3C3.6 6.1 6 3.8 8.9 3.8c1.3 0 2.4.6 3.1 1.5.7-.9 1.8-1.5 3.1-1.5 2.9 0 5.3 2.3 5.3 5.5 0 6.3-8.4 12.1-8.4 12.1z"/></svg>',
+    shield: '<svg viewBox="0 0 24 24"><path d="M12 2.2 20 5v6.2c0 5-3.4 8.7-8 10.6C7.4 19.9 4 16.2 4 11.2V5l8-2.8zm0 3-5.5 1.9v4.2c0 3.6 2.3 6.3 5.5 7.8 3.2-1.5 5.5-4.2 5.5-7.8V7.1L12 5.2z"/></svg>',
+    target: '<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 3a7 7 0 1 1 0 14 7 7 0 0 1 0-14zm0 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm0 2.6a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8z"/></svg>',
+    gem: '<svg viewBox="0 0 24 24"><path d="M7.2 3h9.6L21 8.6 12 21 3 8.6 7.2 3zm1.4 2.2L5.9 8h4.3l1.8-2.8H8.6zm6.2 0h-3.4L13.2 8h4.3l-2.7-2.8zM7.4 10.2 12 17.4l4.6-7.2H7.4z"/></svg>',
+    chain: '<svg viewBox="0 0 24 24"><path d="M14.5 2 6 13.2h5L8.8 22 18 10.6h-5.2L14.5 2zM4 4.5 6.6 7 5 8.6 2.4 6 4 4.5zm15.2.1L21 6.2l-1.6 1.6-1.8-1.6 1.6-1.6z"/></svg>'
+  };
+
+  /* 技能：desc(p, S) 用該玩家目前數值產生說明；apply(p, S) 由房主執行 */
+  var SKILLS = [
+    { id: "atk", name: "火力強化", icon: "sword", color: "#ff9d5c", weight: 10,
+      desc: function (p) { return "你的攻擊力 +25%（" + Math.round(p.atk) + " → " + Math.round(p.atk * 1.25) + "）"; },
+      apply: function (p) { p.atk *= 1.25; } },
+    { id: "rate", name: "連射裝置", icon: "bolt", color: "#ffd94d", weight: 10, max: 12,
+      desc: function (p) { return "你的射速 +18%（目前每秒 " + p.fireRate.toFixed(1) + " 發）"; },
+      apply: function (p) { p.fireRate *= 1.18; } },
+    { id: "multi", name: "多重射擊", icon: "triple", color: "#7bf1c8", weight: 7, max: 5,
+      desc: function (p) { return "你同時直射的子彈 +1，平行往前（目前 " + p.projectiles + " 發）"; },
+      apply: function (p) { p.projectiles += 1; } },
+    { id: "pierce", name: "穿透彈頭", icon: "pierce", color: "#9fd8ff", weight: 7, max: 5,
+      desc: function (p) { return "你的子彈可多穿透 1 隻怪物（目前穿透 " + p.pierce + "）"; },
+      apply: function (p) { p.pierce += 1; } },
+    { id: "boom", name: "爆炸彈頭", icon: "boom", color: "#ff7a59", weight: 7, max: 5,
+      desc: function (p) { return p.boomLv === 0 ? "你的子彈命中時爆炸，對周圍怪物造成範圍傷害" : "爆炸範圍與傷害提升（目前 Lv." + p.boomLv + "）"; },
+      apply: function (p) { p.boomLv += 1; } },
+    { id: "frost", name: "冰霜彈頭", icon: "snow", color: "#8fe8ff", weight: 7, max: 5,
+      desc: function (p) { return p.frostLv === 0 ? "你的子彈命中會緩速怪物，拖慢牠們推進" : "緩速效果增強（目前 Lv." + p.frostLv + "）"; },
+      apply: function (p) { p.frostLv += 1; } },
+    { id: "chain", name: "閃電鏈", icon: "chain", color: "#c9a7ff", weight: 6, max: 5,
+      desc: function (p) { return p.chainLv === 0 ? "你的子彈命中時有機率放出閃電，跳擊附近怪物" : "閃電跳擊次數與傷害提升（目前 Lv." + p.chainLv + "）"; },
+      apply: function (p) { p.chainLv += 1; } },
+    { id: "crit", name: "致命瞄準", icon: "target", color: "#ff8fb3", weight: 8, max: 8,
+      desc: function (p) { return "你的暴擊率 +12%，暴擊造成 2 倍傷害（目前 " + Math.round(p.crit * 100) + "%）"; },
+      apply: function (p) { p.crit = Math.min(0.9, p.crit + 0.12); } },
+    { id: "repair", name: "緊急修復", icon: "heart", color: "#8fe388", weight: 8,
+      desc: function (p, S) { return "立刻修復共享防線 35% 血量（目前 " + Math.ceil(S.fenceHp) + " / " + S.fenceMax + "）"; },
+      apply: function (p, S) { S.fenceHp = Math.min(S.fenceMax, S.fenceHp + S.fenceMax * 0.35); } },
+    { id: "armor", name: "防線加固", icon: "shield", color: "#b8c9d9", weight: 7,
+      desc: function () { return "共享防線血量上限 +25%，並修復增加的部分"; },
+      apply: function (p, S) { var add = Math.round(S.fenceMax * 0.25); S.fenceMax += add; S.fenceHp += add; } },
+    { id: "xp", name: "經驗結晶", icon: "gem", color: "#6fe3d4", weight: 6, max: 6,
+      desc: function () { return "你擊殺獲得的經驗值 +25%，更快升等"; },
+      apply: function (p) { p.xpMul *= 1.25; } }
+  ];
+  function skillById(id) { for (var i = 0; i < SKILLS.length; i++) if (SKILLS[i].id === id) return SKILLS[i]; return null; }
+
+  /* 稀有度：右上技能欄邊框色與選技能卡標籤共用 */
+  var RARITIES = {
+    common: { label: "普通", color: "#b8c9d9" },
+    rare:   { label: "稀有", color: "#39d5f0" },
+    legend: { label: "傳說", color: "#ffb03a" }
+  };
+  var SKILL_RARITY = {
+    atk: "common", rate: "common", repair: "common",
+    boom: "rare", frost: "rare", crit: "rare", armor: "rare", xp: "rare",
+    multi: "legend", pierce: "legend", chain: "legend"
+  };
+  function skillRarity(id) { return RARITIES[SKILL_RARITY[id]] || RARITIES.common; }
+
+  var ENEMY_TYPES = {
+    slime:  { hp: 26,   speed: 36, r: 21, xp: 1,  dmg: 7 },
+    bat:    { hp: 18,   speed: 60, r: 16, xp: 1,  dmg: 6 },
+    beetle: { hp: 48,   speed: 28, r: 23, xp: 2,  dmg: 11 },
+    golem:  { hp: 140,  speed: 20, r: 30, xp: 4,  dmg: 20 },
+    boss:   { hp: 1600, speed: 13, r: 56, xp: 30, dmg: 55 }
+  };
+
+  /* ================= 全域狀態 =================
+     role: 'none' | 'host' | 'guest' | 'solo'
+     screen: 'home' | 'lobby' | 'game'
+     房主持有權威模擬 S；客人持有最近快照 snap 並插值渲染。 */
+  var role = "none";
+  var screen = "home";
+  var myId = 0;               // 玩家編號 1-4（0 = 未加入）
+  var myName = "";
+  var roomCode = "";
+  var netClients = [];        // 中繼連線：房主每條路線一條，客人一條
+  var netGen = 0;             // 連線世代，作廢舊回呼
+  var netSeq = 0;             // 送出訊息序號（防亂序/重複）
+  var lastHostSeq = 0;        // 客人已接受的最新快照序號
+  var myCid = "";             // 客人裝置識別（重連接回原砲台）
+  var guestMeta = {};         // 房主：playerId -> {cid,name,routeIdx,lastSeen,lastSeq}
+  var cidToId = {};           // 房主：cid -> playerId
+  var guestRouteIdx = -1;
+  var lastHostMsgAt = 0;
+  var reconnecting = false;
+  var hostLoopTimer = null, guestPingTimer = null, guestWatchTimer = null;
+  var netTimers = [];
+  var lobbyPlayers = [];      // [{id,name,online,host}] 大廳/結算顯示用
+  var S = null;               // 房主權威狀態
+  var snap = null;            // 客人最新快照
+  var snapAt = 0;
+  var fxLevel = 1;            // 0 低 1 中 2 高
+  var shake = 0, fenceFlash = 0, laneScroll = 0;
+  var bannerTimer = null, toastTimer = null;
+  var keys = {};
+  var myTargetX = W / 2;
+  var lastMoveSent = 0, lastMoveX = -1;
+  var skillSheetKey = "";
+  var rerollBusyTimer = null; // 客人洗牌後等房主快照回來的按鈕狀態
+  var endShownFor = "";
+  var connecting = false;
+  var hostNetNote = "";      // 房主大廳連線狀態（等待中／有人嘗試加入／媒合斷開…）
+  var muted = false;
+  var skillDetailId = "";        // 右上技能欄目前展開詳情的技能
+  var prevSkillCounts = null;    // 偵測新選/疊層以閃爍提示
+  var skillFlashId = "", skillFlashUntil = 0;
+  var netFxQueue = [];           // 房主累積待廣播的特效/音效事件（本地每幀消耗，客人 12Hz 收到完整一批）
+
+  /* 本地特效（每台裝置各自渲染，不同步粒子本身） */
+  var particles = [], floaters = [], boltsFx = [], ringsFx = [];
+  var renderPos = {}; // id -> {x,y} 客人插值用
+
+  function newPlayer(id, name) {
+    return {
+      id: id, name: name, online: true,
+      x: W / 2 + (id - 1) * 70 - 105, targetX: W / 2 + (id - 1) * 70 - 105,
+      aim: -Math.PI / 2, recoil: 0, muzzle: 0, fireCd: rand(0.1, 0.4),
+      level: 1, xp: 0, xpNext: xpForLevel(1), pending: 0, choosing: false, choices: [],
+      atk: 16, fireRate: 2.6, projectiles: 1, pierce: 0,
+      boomLv: 0, frostLv: 0, chainLv: 0, crit: 0.05, xpMul: 1,
+      kills: 0, skillCounts: {}
+    };
+  }
+  function resetPlayerForRun(p) {
+    var keep = { id: p.id, name: p.name, online: p.online };
+    var fresh = newPlayer(keep.id, keep.name);
+    fresh.online = keep.online;
+    return fresh;
+  }
+  function newSim(players) {
+    return {
+      phase: "playing", // playing | won | lost
+      time: 0, wave: 1, kills: 0,
+      fenceHp: 520, fenceMax: 520,
+      players: players,
+      enemies: [], bullets: [], orbs: [],
+      spawnCd: 0.7, nextId: 1, fxQueue: [], bannerQueue: []
+    };
+  }
+  function playerCount() { return lobbyPlayers.length; }
+  function hpScale() { return 0.72 + 0.42 * Math.max(1, S.players.length); }
+
+  /* ================= DOM ================= */
+  var el = {};
+  ["hud", "hudWave", "hudRoom", "hudFence", "fenceFill", "playersRow", "myXpLab", "xpFill",
+   "banner", "bannerMain", "bannerSub", "dragHint", "skillSheet", "skillTitle", "skillSub",
+   "skillCards", "screen", "toast", "btnFx", "btnSound", "btnLeave", "skillBar", "skillDetail", "btnReroll", "rerollLab"].forEach(function (id) {
+    el[id] = document.getElementById(id);
+  });
+
+  function toast(msg, ms) {
+    el.toast.textContent = msg;
+    el.toast.classList.add("show");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.toast.classList.remove("show"); }, ms || 3200);
+  }
+  function showBanner(main, sub) {
+    el.bannerMain.textContent = main;
+    el.bannerSub.textContent = sub || "";
+    el.banner.classList.add("show");
+    if (bannerTimer) clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(function () { el.banner.classList.remove("show"); }, 2000);
+  }
+  function openScreen(html) { el.screen.innerHTML = html; el.screen.classList.add("open"); }
+  function closeScreen() { el.screen.classList.remove("open"); el.screen.innerHTML = ""; }
+  function $(id) { return document.getElementById(id); }
+  function setStatus(msg, isErr) {
+    var n = $("statusLine");
+    if (n) { n.textContent = msg || ""; n.classList.toggle("err", !!isErr); }
+  }
+
+  /* ================= 首頁 / 大廳 ================= */
+  function readName() {
+    var n = $("nameIn");
+    var v = n ? n.value.trim().slice(0, 10) : myName;
+    if (v) myName = v;
+    return myName;
+  }
+
+  function showHome(prefillCode, note, canRetryJoin) {
+    role = "none"; screen = "home"; myId = 0; connecting = false;
+    el.hud.classList.remove("on");
+    el.dragHint.classList.remove("on");
+    el.skillSheet.classList.remove("open");
+    skillSheetKey = "";
+    skillDetailId = ""; prevSkillCounts = null; skillFlashId = "";
+    hudCache = {};
+    openScreen(
+      '<div class="panel">' +
+        "<h1>直線塔防 · 合作聯機</h1>" +
+        '<p class="sub">2 到 4 人各控一座砲台，共享一條防線。<br>守滿 10 波就勝利，每 4 波有 Boss 來襲！</p>' +
+        '<label class="field-lab" for="nameIn">你的暱稱（可留空）</label>' +
+        '<input class="text-in" id="nameIn" maxlength="10" placeholder="例如：布丁" value="' + esc(myName) + '" autocomplete="off">' +
+        '<div class="stack">' +
+          '<button class="big-btn" id="btnCreate" type="button">建立房間（當房主）</button>' +
+        "</div>" +
+        '<div class="or-row">或加入朋友的房間</div>' +
+        '<div class="join-row">' +
+          '<input class="text-in code-in" id="codeIn" maxlength="6" placeholder="房間碼" value="' + esc(prefillCode || "") + '" autocomplete="off" autocapitalize="characters">' +
+          '<button class="big-btn btn-green" id="btnJoin" type="button">加入</button>' +
+        "</div>" +
+        '<div class="status-line' + (canRetryJoin ? " err" : "") + '" id="statusLine">' + esc(note || "") + "</div>" +
+        '<div class="stack">' +
+          (canRetryJoin && prefillCode ? '<button class="big-btn btn-green" id="btnRetryJoin" type="button">重新嘗試加入房間 ' + esc(prefillCode) + "</button>" : "") +
+          '<button class="ghost-btn" id="btnSolo" type="button">單人試玩（不聯機）</button>' +
+        "</div>" +
+        '<div class="howto">' +
+          '<div class="row"><span class="dot">1</span><span>房主建立房間後，把<b>房間碼</b>告訴朋友；朋友不用註冊，在這頁輸入房間碼即可加入（連線走雲端中繼，連不上會自動切換備援路線）。若開啟的連結帶有 <b>?room=房間碼</b>，會自動加入。</span></div>' +
+          '<div class="row"><span class="dot">2</span><span>砲台<b>直直往前射擊</b>，不會自動瞄準。拖曳畫面（或 ← → / A D）移動砲台，對準怪物站位才能命中；命中、暴擊與擊殺都有音效，可用右上「音效」開關靜音。</span></div>' +
+          '<div class="row"><span class="dot">3</span><span>擊殺得<b>經驗</b>，每人獨立升等三選一技能，不喜歡可按<b>洗牌</b>換一組（新三個不會跟上一組重複）；選技能只停自己的砲台，隊友繼續打。選過的技能會顯示在<b>右上角技能欄</b>，點圖示可看目前效果。</span></div>' +
+          '<div class="row"><span class="dot">4</span><span>怪物碰到防線會攻擊<b>共享防線</b>，血量歸零全隊失敗。</span></div>' +
+        "</div>" +
+      "</div>"
+    );
+    $("btnCreate").addEventListener("click", function () { ensureAudio(); createRoom(); });
+    $("btnJoin").addEventListener("click", function () {
+      ensureAudio();
+      var code = $("codeIn").value.trim().toUpperCase();
+      if (code.length < 4) { setStatus("請輸入朋友給你的房間碼（6 碼）。", true); return; }
+      joinRoom(code);
+    });
+    $("codeIn").addEventListener("keydown", function (e) { if (e.key === "Enter") $("btnJoin").click(); });
+    $("btnSolo").addEventListener("click", function () { ensureAudio(); startSolo(); });
+    var rj = $("btnRetryJoin");
+    if (rj) rj.addEventListener("click", function () { ensureAudio(); joinRoom(prefillCode); });
+  }
+
+  function lobbyHtml() {
+    var rows = "";
+    for (var i = 1; i <= MAX_PLAYERS; i++) {
+      var p = null;
+      lobbyPlayers.forEach(function (q) { if (q.id === i) p = q; });
+      if (p) {
+        rows += '<div class="player-row"><span class="dot" style="background:' + COLORS[i - 1] + '"></span>' +
+          '<span class="nm">' + esc(p.name) + (p.id === myId ? "（你）" : "") + "</span>" +
+          (p.host ? '<span class="tag">房主</span>' : "") +
+          (p.online === false ? '<span class="tag off">斷線</span>' : "") +
+          "</div>";
+      } else {
+        rows += '<div class="player-row empty"><span class="dot"></span><span class="nm">等待玩家加入…</span></div>';
+      }
+    }
+    var isHost = role === "host";
+    var n = lobbyPlayers.length;
+    return '<div class="panel">' +
+      "<h2>合作大廳</h2>" +
+      '<p class="sub">把房間碼告訴朋友，請他們在這頁輸入房間碼加入（2–4 人）。<br>連結帶 <b>?room=' + esc(roomCode) + "</b> 時會自動加入。</p>" +
+      '<div class="room-code" id="roomCodeText">' + esc(roomCode) + "</div>" +
+      '<button class="ghost-btn" id="btnCopyCode" type="button">複製房間碼</button>' +
+      '<div class="player-list">' + rows + "</div>" +
+      '<div class="status-line" id="statusLine">' +
+        (isHost && hostNetNote ? esc(hostNetNote)
+          : isHost
+          ? (n < 2 ? "等待朋友加入…目前 " + n + " 人。朋友輸入上方房間碼就會進來，也可以先單人試玩一局。" : "目前 " + n + " 人，準備好就可以開始！")
+          : "已加入房間！目前 " + n + " 人，等待房主開始…") +
+      "</div>" +
+      '<div class="stack">' +
+        (isHost ? '<button class="big-btn" id="btnStart" type="button">' + (n < 2 ? "單人先試玩（合作模式）" : "開始戰鬥（" + n + " 人）") + "</button>" : "") +
+        '<button class="ghost-btn" id="btnLeaveLobby" type="button">離開房間</button>' +
+      "</div>" +
+    "</div>";
+  }
+  function showLobby() {
+    screen = "lobby";
+    el.hud.classList.remove("on");
+    el.dragHint.classList.remove("on");
+    openScreen(lobbyHtml());
+    $("btnCopyCode").addEventListener("click", copyRoomCode);
+    $("btnLeaveLobby").addEventListener("click", leaveToHome);
+    var bs = $("btnStart");
+    if (bs) bs.addEventListener("click", function () { ensureAudio(); hostStartRun(); });
+  }
+  function setHostNote(text) {
+    hostNetNote = text || "";
+    if (screen === "lobby" && role === "host") {
+      var n = $("statusLine");
+      if (n) n.textContent = hostNetNote;
+    }
+  }
+  function copyRoomCode() {
+    function done() { toast("房間碼 " + roomCode + " 已複製，傳給朋友吧！"); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(roomCode).then(done, function () { fallbackCopy(); });
+    } else fallbackCopy();
+    function fallbackCopy() {
+      var ta = document.createElement("textarea");
+      ta.value = roomCode; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy"); done(); }
+      catch (e) { toast("複製失敗，請手動記下房間碼：" + roomCode, 5000); }
+      document.body.removeChild(ta);
+    }
+  }
+
+  /* ================= 連線（雲端中繼，房主權威） =================
+     不用 P2P 直連：所有訊息經中繼轉送，主路線是自己的 Supabase Realtime
+     （wss 443），公開 MQTT 中繼為備援。房主同時連上全部路線橋接，
+     客人依序嘗試、連上哪條就用哪條，房主只把快照發到有客人的路線。
+     每一步都有逾時與狀態文字，絕不無限卡在「建立房間中」。 */
+  function genCode() {
+    var chars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789", out = "";
+    for (var i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
+    return out;
+  }
+  function randId() {
+    var chars = "abcdefghjkmnpqrstuvwxyz23456789", out = "";
+    for (var i = 0; i < 10; i++) out += chars[Math.floor(Math.random() * chars.length)];
+    return out;
+  }
+  function topicBase(code) { return "musetd2/" + code + "/"; }
+  function routesUp() {
+    var n = 0;
+    netClients.forEach(function (e) { if (e.up) n++; });
+    return n;
+  }
+  function destroyNet() {
+    netGen++;
+    if (hostLoopTimer) { clearInterval(hostLoopTimer); hostLoopTimer = null; }
+    if (guestPingTimer) { clearInterval(guestPingTimer); guestPingTimer = null; }
+    if (guestWatchTimer) { clearInterval(guestWatchTimer); guestWatchTimer = null; }
+    netTimers.forEach(function (t) { clearTimeout(t); clearInterval(t); });
+    netTimers = [];
+    netClients.forEach(function (e) {
+      e.dead = true;
+      if (e.reconnectTimer) clearTimeout(e.reconnectTimer);
+      try { if (e.client) e.client.end(); } catch (err) {}
+    });
+    netClients = [];
+    guestRouteIdx = -1;
+    reconnecting = false;
+  }
+  function leaveToHome(note) {
+    if (role === "guest") guestSend({ t: "bye" });
+    destroyNet();
+    S = null; snap = null; lobbyPlayers = []; roomCode = ""; netFxQueue = []; hostNetNote = "";
+    guestMeta = {}; cidToId = {};
+    showHome("", note || "");
+  }
+  /* 連一條路線：timeoutMs 內沒連上就回報失敗（呼叫端切換下一條），
+     連上後若斷線呼叫 onDrop。訊息一律 JSON，壞訊息直接丟棄。 */
+  function connectRoute(entry, gen, timeoutMs, onReady, onDrop, onMessage) {
+    var readyDone = false;
+    entry.client = entry.route.kind === "supabase"
+      ? window.MiniRT.connect({
+          url: "wss://" + SUPA_HOST + "/realtime/v1/websocket?apikey=" + SUPA_KEY + "&vsn=1.0.0",
+          key: SUPA_KEY, channel: "tower-defense:" + roomCode, connectTimeout: timeoutMs
+        })
+      : window.MiniMQTT.connect(entry.route.url, {
+          clientId: entry.clientId, connectTimeout: timeoutMs
+        });
+    entry.client.on("connect", function () {
+      if (entry.dead || gen !== netGen) { try { entry.client.end(); } catch (e) {} return; }
+      entry.up = true;
+      if (!readyDone) { readyDone = true; onReady(true); }
+    });
+    entry.client.on("message", function (topic, payload) {
+      if (entry.dead || gen !== netGen) return;
+      var msg = null;
+      try { msg = JSON.parse(payload); } catch (e) { return; }
+      if (msg && typeof msg === "object") onMessage(msg, entry);
+    });
+    entry.client.on("close", function () {
+      var wasUp = entry.up;
+      entry.up = false;
+      if (entry.dead || gen !== netGen) return;
+      if (!readyDone) { readyDone = true; onReady(false); }
+      else if (wasUp && onDrop) onDrop(entry);
+    });
+    entry.client.on("error", function () { /* close 會接著觸發，統一在那裡處理 */ });
+  }
+
+  /* ---------- 房主 ---------- */
+  function routesNote() {
+    var cloud = netClients.some(function (e) { return e.route.kind === "supabase" && e.up; });
+    return cloud ? "雲端中繼已連上" : "備援中繼 " + routesUp() + "/" + ROUTES.length + " 條已連上";
+  }
+  function hostStatusText() {
+    var n = lobbyPlayers.length;
+    if (n < 2) return "房間已建立，等待朋友加入…目前 " + n + " 人。朋友輸入上方房間碼就會進來（" + routesNote() + "）。";
+    return "目前 " + n + " 人，準備好就可以開始！（" + routesNote() + "）";
+  }
+  function createRoom() {
+    if (connecting) return;
+    readName();
+    destroyNet();
+    var gen = netGen;
+    connecting = true;
+    roomCode = genCode();
+    role = "host"; myId = 1; hostNetNote = ""; netSeq = 0;
+    guestMeta = {}; cidToId = {};
+    lobbyPlayers = [{ id: 1, name: myName || "玩家1", online: true, host: true }];
+    var settled = false, failed = 0;
+    setStatus("建立房間中…連線到雲端中繼伺服器（連不上會自動切換備援路線）");
+    ROUTES.forEach(function (route, idx) {
+      var entry = { route: route, idx: idx, client: null, up: false, dead: false,
+                    clientId: "tdh-" + randId() + "-" + idx };
+      netClients.push(entry);
+      hostConnectEntry(entry, gen, function (ok) {
+        if (gen !== netGen || role !== "host") return;
+        if (ok) {
+          if (!settled) {
+            settled = true; connecting = false;
+            showLobby();
+            setHostNote(hostStatusText());
+            startHostLoops(gen);
+          } else if (screen === "lobby") {
+            setHostNote(hostStatusText());
+          }
+          broadcastLobby();
+        } else {
+          failed++;
+          if (!settled) {
+            if (failed >= ROUTES.length) {
+              connecting = false; role = "none";
+              destroyNet();
+              setStatus("所有中繼伺服器都連不上，房間建立失敗。請檢查網路，或換 Wi-Fi／行動網路、用 Chrome／Safari 直接開啟後，再按一次「建立房間」重試。", true);
+            } else {
+              setStatus("建立房間中…已有 " + failed + " 條路線未回應，繼續嘗試其他路線（最多等約 8 秒）");
+            }
+          }
+        }
+      });
+    });
+  }
+  function hostConnectEntry(entry, gen, firstCb) {
+    connectRoute(entry, gen, 8000, function (ok) {
+      if (ok) entry.client.subscribe(topicBase(roomCode) + "g");
+      if (firstCb) firstCb(ok);
+      if (!ok) scheduleHostReconnect(entry, gen);
+    }, function () {
+      // 已連上的中繼斷線：背景重連，其他中繼與已加入玩家不受影響
+      if (screen === "lobby") setHostNote("一條中繼路線斷線，背景重連中…目前 " + lobbyPlayers.length + " 人（" + routesNote() + "）。");
+      scheduleHostReconnect(entry, gen);
+    }, hostOnGuestMessage);
+  }
+  function scheduleHostReconnect(entry, gen) {
+    if (entry.dead || gen !== netGen || role !== "host") return;
+    if (entry.reconnectTimer) clearTimeout(entry.reconnectTimer);
+    entry.reconnectTimer = setTimeout(function () {
+      if (entry.dead || gen !== netGen || role !== "host") return;
+      hostConnectEntry(entry, gen, function (ok) {
+        if (gen !== netGen || role !== "host") return;
+        if (ok) {
+          broadcastLobby();
+          if (screen === "lobby") setHostNote(hostStatusText());
+        }
+      });
+    }, 4000);
+  }
+  function startHostLoops(gen) {
+    if (hostLoopTimer) clearInterval(hostLoopTimer);
+    hostLoopTimer = setInterval(function () {
+      if (gen !== netGen || role !== "host") return;
+      // 心跳：讓客人知道房主還在（大廳階段尤其重要）
+      broadcast({ t: "hb", players: lobbyPlayers, code: roomCode, phase: S ? S.phase : "lobby" });
+      // 離線偵測：超過 10 秒沒收到任何訊息（客人每 3 秒 ping）
+      var now = Date.now();
+      lobbyPlayers.slice().forEach(function (p) {
+        if (p.id === 1 || p.online === false) return;
+        var meta = guestMeta[p.id];
+        if (meta && now - meta.lastSeen > 10000) hostMarkOffline(p.id, false);
+      });
+    }, 3000);
+  }
+  function simPlayer(id) {
+    if (!S) return null;
+    for (var i = 0; i < S.players.length; i++) if (S.players[i].id === id) return S.players[i];
+    return null;
+  }
+  function lobbyPlayer(id) {
+    for (var i = 0; i < lobbyPlayers.length; i++) if (lobbyPlayers[i].id === id) return lobbyPlayers[i];
+    return null;
+  }
+  function hostReply(entry, cid, msg) {
+    msg.seq = ++netSeq;
+    if (entry.up && entry.client) entry.client.publish(topicBase(roomCode) + "w/" + cid, JSON.stringify(msg));
+  }
+  function hostWelcome(entry, cid, id) {
+    hostReply(entry, cid, { t: "welcome", id: id, code: roomCode, players: lobbyPlayers, phase: S ? S.phase : "lobby" });
+  }
+  function hostOnGuestMessage(msg, entry) {
+    if (!msg.cid || typeof msg.cid !== "string") return;
+    var cid = msg.cid.slice(0, 24);
+    if (msg.t === "hello") { hostHandleHello(msg, entry, cid); return; }
+    var id = cidToId[cid];
+    if (!id) return; // 還沒加入的客人訊息忽略（hello 會先到）
+    var meta = guestMeta[id];
+    if (!meta) return;
+    meta.lastSeen = Date.now();
+    meta.routeIdx = entry.idx;
+    if (msg.seq && meta.lastSeq && msg.seq <= meta.lastSeq) return; // 亂序/重複丟棄
+    if (msg.seq) meta.lastSeq = msg.seq;
+    var lp = lobbyPlayer(id);
+    if (!lp || lp.online === false) {
+      // 曾被判定離線又收到訊息（切背景回來等）：自動接回
+      if (msg.t === "bye") return;
+      hostRestoreGuest(id, entry);
+      lp = lobbyPlayer(id);
+      if (!lp) return;
+    }
+    if (msg.t === "move" && S) {
+      var p = simPlayer(id);
+      if (p) p.targetX = clamp(+msg.x || W / 2, LANE_L + 26, LANE_R - 26);
+    } else if (msg.t === "skill" && S) {
+      hostApplySkill(id, String(msg.id || ""));
+    } else if (msg.t === "reroll" && S) {
+      hostRerollSkill(id);
+    } else if (msg.t === "bye") {
+      hostMarkOffline(id, true);
+    }
+    // ping 只更新 lastSeen
+  }
+  function hostRestoreGuest(id, entry) {
+    var meta = guestMeta[id];
+    if (!meta) return false;
+    var lp = lobbyPlayer(id);
+    if (!lp) {
+      if (S && S.phase === "playing" && !simPlayer(id)) return false;
+      if (lobbyPlayers.length >= MAX_PLAYERS) return false;
+      lp = { id: id, name: meta.name || ("玩家" + id), online: true, host: false };
+      lobbyPlayers.push(lp);
+      lobbyPlayers.sort(function (a, b) { return a.id - b.id; });
+    }
+    var wasOffline = lp.online === false;
+    lp.online = true;
+    meta.routeIdx = entry.idx;
+    meta.lastSeen = Date.now();
+    if (S) { var sp = simPlayer(id); if (sp) sp.online = true; }
+    if (wasOffline || screen === "lobby") {
+      broadcastLobby();
+      if (screen === "lobby") { setHostNote(lp.name + " 已重新加入！目前 " + lobbyPlayers.length + " 人。"); showLobby(); }
+    }
+    if (wasOffline) toast(lp.name + " 重新連線了！");
+    return true;
+  }
+  function hostHandleHello(msg, entry, cid) {
+    var name = String(msg.name || "").trim().slice(0, 10);
+    // 1) 同一台裝置重連（cid 相同）：接回原編號
+    var knownId = cidToId[cid];
+    if (knownId && guestMeta[knownId]) {
+      var meta = guestMeta[knownId];
+      meta.lastSeen = Date.now();
+      meta.routeIdx = entry.idx;
+      if (msg.seq) meta.lastSeq = Math.max(meta.lastSeq || 0, msg.seq);
+      if (hostRestoreGuest(knownId, entry)) {
+        hostWelcome(entry, cid, knownId);
+        return;
+      }
+      // 接不回來（例如對局中但不在名單）走下面新加入判斷
+    }
+    // 2) 同暱稱的離線玩家重連
+    var rejoin = null;
+    lobbyPlayers.forEach(function (p) {
+      if (p.id !== 1 && p.online === false && name && p.name === name) rejoin = p;
+    });
+    if (rejoin) {
+      cidToId[cid] = rejoin.id;
+      guestMeta[rejoin.id] = { cid: cid, name: rejoin.name, routeIdx: entry.idx, lastSeen: Date.now(), lastSeq: msg.seq || 0 };
+      hostRestoreGuest(rejoin.id, entry);
+      hostWelcome(entry, cid, rejoin.id);
+      toast(rejoin.name + " 重新連線了！");
+      return;
+    }
+    // 3) 新加入：對局中 / 滿員拒絕
+    if (S && S.phase === "playing") {
+      hostReply(entry, cid, { t: "reject", reason: "started", text: "這場對局已經開始了，請等下一局，或請房主回大廳後再加入。" });
+      return;
+    }
+    if (lobbyPlayers.length >= MAX_PLAYERS) {
+      hostReply(entry, cid, { t: "reject", reason: "full", text: "房間已滿（4 人），無法加入。" });
+      return;
+    }
+    var used = {};
+    lobbyPlayers.forEach(function (p) { used[p.id] = true; });
+    var assignedId = 2;
+    while (used[assignedId]) assignedId++;
+    var finalName = name || ("玩家" + assignedId);
+    lobbyPlayers.push({ id: assignedId, name: finalName, online: true, host: false });
+    lobbyPlayers.sort(function (a, b) { return a.id - b.id; });
+    cidToId[cid] = assignedId;
+    guestMeta[assignedId] = { cid: cid, name: finalName, routeIdx: entry.idx, lastSeen: Date.now(), lastSeq: msg.seq || 0 };
+    hostWelcome(entry, cid, assignedId);
+    broadcastLobby();
+    toast(finalName + " 加入了房間（" + lobbyPlayers.length + " / 4 人）");
+    if (screen === "lobby") { setHostNote(finalName + " 已加入！目前 " + lobbyPlayers.length + " 人，準備好就可以開始。"); showLobby(); }
+  }
+  function hostMarkOffline(id, voluntary) {
+    var lp = lobbyPlayer(id);
+    if (!lp || lp.online === false) return;
+    lp.online = false;
+    if (S) { var sp = simPlayer(id); if (sp) sp.online = false; }
+    if (!S || S.phase !== "playing") {
+      // 大廳階段直接移除，空出位置（cid 對照保留，重連可接回原編號）
+      lobbyPlayers = lobbyPlayers.filter(function (p) { return p.id !== id; });
+      toast(lp.name + " 離開了房間");
+      broadcastLobby();
+      if (screen === "lobby") { setHostNote(hostStatusText()); showLobby(); }
+    } else {
+      toast(lp.name + (voluntary ? " 離開了對局" : " 斷線了") + "，砲台會留在原地自動射擊，可用同暱稱重連。", 4500);
+      broadcastLobby();
+    }
+  }
+  /* 房主廣播：lobby/start/hb 發到所有路線；快照只發到有在線客人的路線省流量 */
+  function hostPublish(msg, onlyGuestRoutes) {
+    msg.seq = ++netSeq;
+    var payload = JSON.stringify(msg);
+    var topic = topicBase(roomCode) + "h";
+    var targets = null;
+    if (onlyGuestRoutes) {
+      targets = {};
+      Object.keys(guestMeta).forEach(function (id) {
+        var lp = lobbyPlayer(+id);
+        if (lp && lp.online !== false) targets[guestMeta[id].routeIdx] = true;
+      });
+      if (!Object.keys(targets).length) return;
+    }
+    netClients.forEach(function (e) {
+      if (e.up && e.client && (!targets || targets[e.idx])) e.client.publish(topic, payload);
+    });
+  }
+  function broadcast(msg) { hostPublish(msg, false); }
+  function broadcastLobby() { broadcast({ t: "lobby", players: lobbyPlayers, code: roomCode, phase: S ? S.phase : "lobby" }); }
+
+  /* 快照壓縮：陣列欄位取代物件鍵名，客人收到後解碼回原本形狀 */
+  var ENEMY_ORDER = ["slime", "bat", "beetle", "golem", "boss"];
+  function r1(v) { return Math.round(v * 10) / 10; }
+  function r3(v) { return Math.round(v * 1000) / 1000; }
+  function encodeSnap(s) {
+    return {
+      p: s.phase, t: r1(s.time), w: s.wave, k: s.kills, f: [Math.ceil(s.fenceHp), s.fenceMax],
+      pl: s.players.map(function (p) {
+        return [p.id, p.name, p.online ? 1 : 0, Math.round(p.x), r3(p.aim), r3(p.recoil), r3(p.muzzle),
+          p.level, r1(p.xp), p.xpNext, p.pending, p.choosing ? 1 : 0, p.choosing ? p.choices : [],
+          r1(p.atk), r3(p.fireRate), p.projectiles, p.pierce, p.boomLv, p.frostLv, p.chainLv,
+          r3(p.crit), p.kills, r3(p.xpMul), p.skillCounts];
+      }),
+      en: s.enemies.map(function (e) {
+        return [e.id, ENEMY_ORDER.indexOf(e.type), Math.round(e.x), Math.round(e.y), e.r,
+          Math.ceil(e.hp), Math.ceil(e.maxHp), r3(e.flash), r3(e.slowed), r3(e.seed)];
+      }),
+      bu: s.bullets.map(function (b) { return [b.id, b.owner, Math.round(b.x), Math.round(b.y), Math.round(b.vx), Math.round(b.vy), b.r]; }),
+      or: s.orbs.map(function (o) { return [o.id, o.owner, Math.round(o.x), Math.round(o.y)]; }),
+      fx: s.fx.map(function (fx) {
+        var o = {};
+        Object.keys(fx).forEach(function (k) {
+          o[k] = typeof fx[k] === "number" ? Math.round(fx[k] * 10) / 10 : fx[k];
+        });
+        return o;
+      })
+    };
+  }
+  function decodeSnap(c) {
+    return {
+      phase: c.p, time: c.t, wave: c.w, kills: c.k, fenceHp: c.f[0], fenceMax: c.f[1],
+      players: (c.pl || []).map(function (a) {
+        return { id: a[0], name: a[1], online: !!a[2], x: a[3], aim: a[4], recoil: a[5], muzzle: a[6],
+          level: a[7], xp: a[8], xpNext: a[9], pending: a[10], choosing: !!a[11], choices: a[12] || [],
+          atk: a[13], fireRate: a[14], projectiles: a[15], pierce: a[16], boomLv: a[17], frostLv: a[18],
+          chainLv: a[19], crit: a[20], kills: a[21], xpMul: a[22], skillCounts: a[23] || {} };
+      }),
+      enemies: (c.en || []).map(function (a) {
+        return { id: a[0], type: ENEMY_ORDER[a[1]] || "slime", x: a[2], y: a[3], r: a[4],
+          hp: a[5], maxHp: a[6], flash: a[7], slowed: a[8], seed: a[9] };
+      }),
+      bullets: (c.bu || []).map(function (a) {
+        return { id: a[0], owner: a[1], x: a[2], y: a[3], vx: a[4], vy: a[5], r: a[6] };
+      }),
+      orbs: (c.or || []).map(function (a) { return { id: a[0], owner: a[1], x: a[2], y: a[3] }; }),
+      fx: c.fx || []
+    };
+  }
+
+  /* ---------- 客人 ---------- */
+  function guestSend(msg) {
+    msg.cid = myCid;
+    msg.seq = ++netSeq;
+    var e = netClients[0];
+    if (e && e.up && e.client) e.client.publish(topicBase(roomCode) + "g", JSON.stringify(msg));
+  }
+  function joinRoom(code) {
+    if (connecting) return;
+    readName();
+    roomCode = String(code || "").trim().toUpperCase();
+    if (!myCid) myCid = randId();
+    destroyNet();
+    var gen = netGen;
+    connecting = true;
+    role = "guest";
+    lastHostSeq = 0;
+    joinRouteAttempt(0, gen, false);
+  }
+  function joinRouteAttempt(idx, gen, isReconnect) {
+    if (gen !== netGen || role !== "guest") return;
+    if (idx >= ROUTES.length) {
+      connecting = false; reconnecting = false;
+      destroyNet();
+      if (isReconnect) guestDisconnected();
+      else {
+        role = "none";
+        showHome(roomCode, "連不上房間 " + roomCode + "：雲端中繼與備援路線都沒有房主回應。請確認房主的大廳還開著、房間碼沒抄錯；換 Wi-Fi／行動網路、用 Chrome／Safari 直接開啟後，再按「重新嘗試加入」。", true);
+      }
+      return;
+    }
+    var route = ROUTES[idx];
+    var stepText = (isReconnect ? "重新連線中…" : "加入房間中…") +
+      "連線" + route.name + "（" + (idx + 1) + "/" + ROUTES.length + "）";
+    setStatus(stepText);
+    if (isReconnect && screen === "game") toast(stepText, 2600);
+    var entry = { route: route, idx: idx, client: null, up: false, dead: false,
+                  clientId: "tdg-" + myCid + "-" + idx + "-" + randId().slice(0, 4) };
+    netClients = [entry];
+    var welcomed = false, attemptDone = false;
+    var helloTimer = null, waitTimer = null;
+    function cleanupAttempt() {
+      if (helloTimer) { clearInterval(helloTimer); helloTimer = null; }
+      if (waitTimer) { clearTimeout(waitTimer); waitTimer = null; }
+    }
+    function nextRoute(reason) {
+      if (attemptDone || gen !== netGen) return;
+      attemptDone = true;
+      cleanupAttempt();
+      entry.dead = true;
+      try { if (entry.client) entry.client.end(); } catch (e) {}
+      setStatus(reason + "，換下一條路線…");
+      joinRouteAttempt(idx + 1, gen, isReconnect);
+    }
+    connectRoute(entry, gen, 6000, function (ok) {
+      if (gen !== netGen || attemptDone) return;
+      if (!ok) { nextRoute(route.name + " 連不上"); return; }
+      guestRouteIdx = idx;
+      entry.client.subscribe(topicBase(roomCode) + "h");
+      entry.client.subscribe(topicBase(roomCode) + "w/" + myCid);
+      var waitText = "已連上 " + route.name + "，等待房主回應…（房間 " + roomCode + "）";
+      setStatus(waitText);
+      if (isReconnect && screen === "game") toast(waitText, 2600);
+      guestSend({ t: "hello", name: myName });
+      helloTimer = setInterval(function () {
+        if (!welcomed && gen === netGen) guestSend({ t: "hello", name: myName });
+      }, 2200);
+      netTimers.push(helloTimer);
+      waitTimer = setTimeout(function () {
+        if (!welcomed) nextRoute(route.name + " 沒有房主回應");
+      }, 5000);
+      netTimers.push(waitTimer);
+    }, function () {
+      // 已加入後斷線：自動依序重連所有路線，同暱稱/同裝置接回原砲台
+      if (gen !== netGen || role !== "guest") return;
+      cleanupAttempt();
+      if (welcomed) {
+        welcomed = false;
+        reconnecting = true;
+        connecting = true;
+        toast("與中繼斷線，自動重新連線中…", 3500);
+        joinRouteAttempt(0, gen, true);
+      }
+    }, function (msg) {
+      if (gen !== netGen) return;
+      if (msg.t === "welcome" && !welcomed) {
+        welcomed = true;
+        attemptDone = true;
+        cleanupAttempt();
+        connecting = false; reconnecting = false;
+        myId = msg.id; roomCode = msg.code || roomCode;
+        lobbyPlayers = msg.players || [];
+        var me = lobbyPlayer(myId);
+        if (me) myName = me.name;
+        lastHostMsgAt = Date.now();
+        startGuestLoops(gen);
+        if (msg.phase === "playing") {
+          endShownFor = "";
+          enterGameScreen();
+          toast(isReconnect ? "已重新連回對局！" : "已加入對局！");
+        } else {
+          showLobby();
+          toast(isReconnect ? "已重新連回房間 " + roomCode + "！" : "已加入房間 " + roomCode + "！");
+        }
+        return;
+      }
+      if (msg.t === "reject" && !welcomed) {
+        attemptDone = true;
+        cleanupAttempt();
+        connecting = false; reconnecting = false;
+        var text = msg.text || "無法加入這個房間。";
+        destroyNet();
+        role = "none";
+        showHome(roomCode, text, true);
+        return;
+      }
+      if (welcomed) guestOnHostMessage(msg);
+    });
+  }
+  function startGuestLoops(gen) {
+    if (guestPingTimer) clearInterval(guestPingTimer);
+    if (guestWatchTimer) clearInterval(guestWatchTimer);
+    guestPingTimer = setInterval(function () {
+      if (gen !== netGen || role !== "guest" || reconnecting) return;
+      guestSend({ t: "ping" });
+    }, 3000);
+    guestWatchTimer = setInterval(function () {
+      if (gen !== netGen || role !== "guest" || reconnecting || connecting) return;
+      if (screen === "home") return;
+      if (Date.now() - lastHostMsgAt > 11000) {
+        // 中繼還連著但房主沒消息（房主離開/斷線）：走自動重連流程
+        var e = netClients[0];
+        reconnecting = true; connecting = true;
+        toast("房主沒有回應，自動重新連線中…", 3500);
+        if (e) { e.dead = true; try { if (e.client) e.client.end(); } catch (err) {} }
+        joinRouteAttempt(0, gen, true);
+      }
+    }, 2000);
+  }
+  var lastLobbySig = "";
+  function guestOnHostMessage(msg) {
+    lastHostMsgAt = Date.now();
+    if (msg.t === "lobby" || msg.t === "hb") {
+      lobbyPlayers = msg.players || lobbyPlayers;
+      var sig = lobbyPlayers.map(function (p) { return p.id + ":" + p.name + ":" + (p.online ? 1 : 0); }).join("|");
+      if (screen === "lobby" && sig !== lastLobbySig) { lastLobbySig = sig; showLobby(); }
+      updateHudFromView();
+    } else if (msg.t === "start") {
+      lobbyPlayers = msg.players || lobbyPlayers;
+      snap = null; renderPos = {}; endShownFor = ""; lastHostSeq = 0;
+      enterGameScreen();
+      showBanner("戰鬥開始！", "守滿 10 波，保護共享防線");
+    } else if (msg.t === "snap" && msg.s) {
+      if (msg.seq && msg.seq <= lastHostSeq) return; // 亂序/重複快照丟棄
+      if (msg.seq) lastHostSeq = msg.seq;
+      snap = decodeSnap(msg.s);
+      snapAt = performance.now();
+      if (screen === "lobby" && snap.phase === "playing") enterGameScreen();
+      applySnapFx(snap);
+      updateHudFromView();
+      maybeShowSkillSheet();
+      maybeShowEnd();
+    }
+  }
+  function guestDisconnected() {
+    if (role !== "guest") return;
+    var inGame = screen === "game";
+    openScreen(
+      '<div class="panel">' +
+        "<h2>與房主斷線了</h2>" +
+        '<p class="sub">' + (inGame
+          ? "自動重連沒有成功。你的砲台還留在戰場上自動射擊，用同一個暱稱重新連線就能接回。"
+          : "自動重連沒有成功。可以重新連線，或回到首頁。") + "</p>" +
+        '<div class="stack">' +
+          '<button class="big-btn" id="btnReconnect" type="button">重新連線到房間 ' + esc(roomCode) + "</button>" +
+          '<button class="ghost-btn" id="btnBackHome" type="button">返回首頁</button>' +
+        "</div>" +
+        '<div class="status-line" id="statusLine"></div>' +
+      "</div>"
+    );
+    $("btnReconnect").addEventListener("click", function () {
+      var code = roomCode;
+      destroyNet(); role = "none"; connecting = false;
+      showHome(code, "重新連線中…");
+      joinRoom(code);
+    });
+    $("btnBackHome").addEventListener("click", function () { leaveToHome("已離開房間。"); });
+  }
+
+  function startSolo() {
+    destroyNet();
+    role = "solo"; myId = 1; roomCode = "SOLO";
+    readName();
+    lobbyPlayers = [{ id: 1, name: myName || "玩家1", online: true, host: true }];
+    hostStartRun();
+  }
+
+  /* ================= 房主權威模擬 ================= */
+  function slotX(id, count) { return W / 2 + (id - 1 - (count - 1) / 2) * 88; }
+  function hostStartRun() {
+    var players = lobbyPlayers.map(function (p) {
+      var np = newPlayer(p.id, p.name);
+      np.online = p.online !== false;
+      np.x = np.targetX = slotX(p.id, lobbyPlayers.length);
+      return np;
+    });
+    S = newSim(players);
+    snap = null; renderPos = {}; endShownFor = ""; skillSheetKey = "";
+    skillDetailId = ""; prevSkillCounts = null; skillFlashId = ""; netFxQueue = [];
+    hudCache = {};
+    particles = []; floaters = []; boltsFx = []; ringsFx = [];
+    myTargetX = simPlayer(myId) ? simPlayer(myId).x : W / 2;
+    myRenderX = myTargetX; lastMoveX = -1;
+    if (role === "host") broadcast({ t: "start", players: lobbyPlayers });
+    enterGameScreen();
+    showBanner("第 1 波", players.length < 2 ? "單人試玩 · 守滿 10 波" : players.length + " 人合作 · 守滿 10 波");
+    pushFx({ k: "banner", main: "第 1 波", sub: "怪物來了，守住防線！" });
+  }
+  function enterGameScreen() {
+    screen = "game";
+    skillDetailId = ""; prevSkillCounts = null; skillFlashId = "";
+    hudCache = {};
+    if (role === "guest" && myId) {
+      myTargetX = slotX(myId, Math.max(1, lobbyPlayers.length));
+      myRenderX = myTargetX; lastMoveX = -1;
+    }
+    closeScreen();
+    el.hud.classList.add("on");
+    el.dragHint.classList.add("on");
+    el.dragHint.classList.remove("fade");
+    setTimeout(function () { el.dragHint.classList.add("fade"); }, 4500);
+    updateHudFromView();
+  }
+
+  function pushFx(fx) {
+    if (!S) return;
+    if (S.fxQueue.length < 90) S.fxQueue.push(fx);
+    if (role === "host") {
+      netFxQueue.push(fx);
+      if (netFxQueue.length > 260) netFxQueue.splice(0, netFxQueue.length - 260);
+    }
+  }
+
+  function hpMultiplier() {
+    return (1 + (S.wave - 1) * 0.40) * Math.pow(1.05, S.wave - 1) * hpScale();
+  }
+  function spawnEnemy(type) {
+    var base = ENEMY_TYPES[type];
+    var hp = base.hp * hpMultiplier() * rand(0.9, 1.12);
+    if (type === "boss") {
+      var bossTier = S.wave >= 10 ? 3 : S.wave >= 8 ? 2 : 1;
+      hp = base.hp * Math.pow(1.9, bossTier - 1) * hpScale() * (S.wave >= 10 ? 1.35 : 1);
+    }
+    S.enemies.push({
+      id: S.nextId++, type: type,
+      x: type === "boss" ? W / 2 : rand(LANE_L + 36, LANE_R - 36),
+      y: -base.r - rand(0, 26), r: base.r,
+      hp: hp, maxHp: hp,
+      speed: base.speed * rand(0.88, 1.14) * (1 + Math.min(0.45, (S.wave - 1) * 0.02)),
+      xp: base.xp, dmg: base.dmg * (1 + (S.wave - 1) * 0.13),
+      atkCd: rand(0.2, 0.7), flash: 0, slowUntil: 0, slowLv: 0,
+      seed: Math.random() * 100, knock: 0, dead: false
+    });
+  }
+  function chooseType() {
+    var w = S.wave, roll = Math.random();
+    var pGolem = w >= 3 ? Math.min(0.16, 0.04 + w * 0.012) : 0;
+    var pBeetle = w >= 2 ? Math.min(0.3, 0.1 + w * 0.02) : 0;
+    var pBat = w >= 2 ? Math.min(0.34, 0.14 + w * 0.02) : (S.time > 13 ? 0.16 : 0);
+    if (roll < pGolem) return "golem";
+    if (roll < pGolem + pBeetle) return "beetle";
+    if (roll < pGolem + pBeetle + pBat) return "bat";
+    return "slime";
+  }
+
+  function gainXp(p, amount) {
+    p.xp += amount;
+    while (p.xp >= p.xpNext) {
+      p.xp -= p.xpNext;
+      p.level++; p.pending++;
+      p.xpNext = xpForLevel(p.level);
+    }
+    if (p.pending > 0 && !p.choosing && S.phase === "playing") {
+      p.choosing = true;
+      p.choices = pickChoices(p);
+      pushFx({ k: "burst", x: p.x, y: TURRET_ROWS[p.id - 1] - 44, color: "#ffd94d", n: 26 });
+      pushFx({ k: "floater", x: p.x, y: TURRET_ROWS[p.id - 1] - 84, text: p.name + " 升等！", color: COLORS[p.id - 1], size: 17 });
+    }
+  }
+  /* 三選一抽選：同組三個必互不重複（抽出即從池移除）。
+     洗牌時傳入上一組 excludeIds：先從「不在上一組」的技能抽，
+     池夠（非上一組 >= 3）時新三個完全不與上一組重複；
+     池不足時先抽完非上一組的再補上一組的，重疊最少，組內仍不重複。
+     已選過的技能只要未達上限仍可再出現（疊層）。 */
+  function pickChoices(p, excludeIds) {
+    var pool = SKILLS.filter(function (s) { return !s.max || (p.skillCounts[s.id] || 0) < s.max; });
+    var exclude = {};
+    (excludeIds || []).forEach(function (id) { exclude[id] = true; });
+    var fresh = pool.filter(function (s) { return !exclude[s.id]; });
+    var stale = pool.filter(function (s) { return exclude[s.id]; });
+    var out = [];
+    drawWeighted(fresh, Math.min(3, fresh.length), out);
+    if (out.length < 3) drawWeighted(stale, Math.min(3 - out.length, stale.length), out);
+    return out;
+  }
+  function drawWeighted(poolIn, count, out) {
+    var pool = poolIn.slice();
+    while (count > 0 && pool.length) {
+      var total = 0;
+      var weights = pool.map(function (s) {
+        var w = s.weight;
+        if (s.id === "repair" && S.fenceHp > S.fenceMax * 0.85) w *= 0.25;
+        total += w; return w;
+      });
+      var roll = Math.random() * total, idx = 0;
+      while (idx < pool.length - 1 && roll > weights[idx]) { roll -= weights[idx]; idx++; }
+      out.push(pool.splice(idx, 1)[0].id);
+      count--;
+    }
+  }
+  /* 洗牌：房主權威重抽，排除緊鄰上一組三個；連續洗牌每次都排除當下那組 */
+  function hostRerollSkill(playerId) {
+    if (!S || S.phase !== "playing") return false;
+    var p = simPlayer(playerId);
+    if (!p || !p.choosing || !p.choices.length) return false;
+    p.choices = pickChoices(p, p.choices.slice());
+    return true;
+  }
+  function hostApplySkill(playerId, skillId) {
+    if (!S || S.phase !== "playing") return;
+    var p = simPlayer(playerId);
+    if (!p || !p.choosing) return;
+    if (p.choices.indexOf(skillId) < 0) return;
+    var s = skillById(skillId);
+    if (!s) return;
+    s.apply(p, S);
+    p.skillCounts[s.id] = (p.skillCounts[s.id] || 0) + 1;
+    p.pending = Math.max(0, p.pending - 1);
+    pushFx({ k: "floater", x: p.x, y: TURRET_ROWS[p.id - 1] - 80, text: s.name + "！", color: COLORS[p.id - 1], size: 18 });
+    if (s.id === "repair" || s.id === "armor") pushFx({ k: "heal" });
+    if (p.pending > 0) {
+      p.choices = pickChoices(p); // 還在選技能狀態，換下一組三選一
+    } else {
+      p.choosing = false; p.choices = [];
+    }
+  }
+
+  function damageEnemy(e, rawDmg, owner, opts) {
+    if (e.dead) return { crit: false, dmg: 0, killed: true };
+    opts = opts || {};
+    var crit = !opts.noCrit && owner && Math.random() < owner.crit;
+    var dmg = rawDmg * (crit ? 2 : 1) * rand(0.92, 1.08);
+    e.hp -= dmg; e.flash = 0.09;
+    if (!opts.noKnock && e.type !== "boss") e.knock = Math.min(44, e.knock + 24);
+    pushFx({ k: "floater", x: e.x, y: e.y - e.r - 4, text: (crit ? "暴擊 " : "") + fmtNum(dmg), color: crit ? "#ffb03a" : "#ffffff", size: crit ? 20 : 14 });
+    if (e.hp <= 0 && !e.dead) killEnemy(e, owner);
+    return { crit: !!crit, dmg: dmg, killed: e.dead };
+  }
+  function killEnemy(e, owner) {
+    e.dead = true; S.kills++;
+    if (owner) owner.kills++;
+    var colors = { slime: "#7ed957", bat: "#b388ff", beetle: "#ff8a5c", golem: "#a8b6c1", boss: "#ff6b4a" };
+    pushFx({ k: "burst", x: e.x, y: e.y, color: colors[e.type] || "#fff", n: e.type === "boss" ? 80 : 15, big: e.type === "boss" });
+    if (e.type === "boss") {
+      pushFx({ k: "ring", x: e.x, y: e.y, maxR: 190, color: "#ffb03a" });
+      pushFx({ k: "banner", main: "Boss 擊退！", sub: "全隊繼續守住防線" });
+      pushFx({ k: "shake", v: 12 });
+    }
+    // 經驗歸擊殺者；光球在房主端模擬，飛到該玩家砲台
+    if (owner) {
+      var orbs = Math.min(6, Math.max(1, Math.round(e.xp / 2)));
+      var per = (e.xp * owner.xpMul) / orbs;
+      for (var i = 0; i < orbs; i++) {
+        S.orbs.push({
+          id: S.nextId++, owner: owner.id,
+          x: e.x + rand(-14, 14), y: e.y + rand(-14, 14),
+          vx: rand(-70, 70), vy: rand(-110, -30),
+          value: per, t: 0, delay: i * 0.05
+        });
+      }
+    }
+  }
+  function explode(x, y, baseDmg, owner, excludeId) {
+    var radius = 52 + owner.boomLv * 16;
+    pushFx({ k: "ring", x: x, y: y, maxR: radius, color: "#ff9d5c" });
+    pushFx({ k: "burst", x: x, y: y, color: "#ffb03a", n: 11 });
+    pushFx({ k: "shake", v: 3 });
+    var splash = baseDmg * (0.45 + owner.boomLv * 0.13);
+    S.enemies.forEach(function (e) {
+      if (e.dead || e.id === excludeId) return;
+      if (dist2(x, y, e.x, e.y) < Math.pow(radius + e.r * 0.6, 2)) {
+        damageEnemy(e, splash, owner, { noCrit: true, noKnock: true });
+      }
+    });
+  }
+  function chainLightning(from, baseDmg, owner) {
+    var current = from, hitIds = {};
+    hitIds[from.id] = true;
+    var dmg = baseDmg * (0.4 + owner.chainLv * 0.1);
+    for (var j = 0; j < owner.chainLv; j++) {
+      var best = null, bestD = 135 * 135;
+      S.enemies.forEach(function (e) {
+        if (e.dead || hitIds[e.id]) return;
+        var d = dist2(current.x, current.y, e.x, e.y);
+        if (d < bestD) { bestD = d; best = e; }
+      });
+      if (!best) break;
+      hitIds[best.id] = true;
+      pushFx({ k: "bolt", x1: current.x, y1: current.y, x2: best.x, y2: best.y });
+      pushFx({ k: "burst", x: best.x, y: best.y, color: "#c9a7ff", n: 5 });
+      damageEnemy(best, dmg, owner, { noCrit: true, noKnock: true });
+      current = best;
+    }
+  }
+  /* 普攻直射：子彈一律從砲口直直往前（向上），不尋敵、不追蹤；命中靠站位。
+     多重射擊是平行彈道（左右並排），穿透/爆炸/冰霜/閃電鏈等技能在命中時各自生效。 */
+  function fireTurret(p) {
+    p.aim = -Math.PI / 2;
+    var muzzleY = TURRET_ROWS[p.id - 1] - 58;
+    for (var i = 0; i < p.projectiles; i++) {
+      var offsetX = (i - (p.projectiles - 1) / 2) * 15;
+      S.bullets.push({
+        id: S.nextId++, owner: p.id,
+        x: p.x + offsetX, y: muzzleY,
+        vx: 0, vy: -680,
+        r: p.boomLv > 0 ? 6.5 : 5, pierce: p.pierce, hitIds: {}, life: 1.4
+      });
+    }
+    p.recoil = 5; p.muzzle = 0.06;
+    return true;
+  }
+
+  function simUpdate(dt) {
+    if (!S || S.phase !== "playing") return;
+    S.time += dt;
+
+    var newWave = Math.floor(S.time / WAVE_LEN) + 1;
+    if (newWave !== S.wave && newWave <= MAX_WAVE) {
+      S.wave = newWave;
+      if (S.wave % 4 === 0 || S.wave === MAX_WAVE) {
+        spawnEnemy("boss");
+        pushFx({ k: "banner", main: S.wave === MAX_WAVE ? "最終 Boss！" : "⚠ Boss 來襲 ⚠", sub: "第 " + S.wave + " 波 · 熔岩巨獸出現了" });
+        pushFx({ k: "shake", v: 8 });
+      } else {
+        var hints = ["怪物變強了！", "小心快速的蝙蝠", "石像怪很耐打", "守住防線！", "牠們越來越多了", "快撐過去了！"];
+        pushFx({ k: "banner", main: "第 " + S.wave + " 波", sub: hints[(S.wave - 2) % hints.length] });
+      }
+    }
+    var spawningDone = S.time >= WAVE_LEN * MAX_WAVE;
+    if (spawningDone && S.enemies.length === 0) { endRun(true); return; }
+
+    if (!spawningDone) {
+      S.spawnCd -= dt;
+      var interval = Math.max(0.30, (1.10 - (S.wave - 1) * 0.062) / (0.75 + 0.3 * S.players.length));
+      var bossAlive = S.enemies.some(function (e) { return e.type === "boss" && !e.dead; });
+      if (bossAlive) interval *= 1.7;
+      if (S.spawnCd <= 0 && S.enemies.length < 90) {
+        S.spawnCd = interval * rand(0.75, 1.25);
+        spawnEnemy(chooseType());
+        if (S.wave >= 6 && Math.random() < 0.3) spawnEnemy(chooseType());
+      }
+    }
+
+    // 玩家砲台：砲管永遠朝正前方，持續直射（選技能時只停自己的砲台）
+    S.players.forEach(function (p) {
+      p.x += (p.targetX - p.x) * Math.min(1, dt * 14);
+      p.recoil = Math.max(0, p.recoil - dt * 42);
+      p.muzzle = Math.max(0, p.muzzle - dt);
+      p.aim += (-Math.PI / 2 - p.aim) * Math.min(1, dt * 16);
+      p.fireCd -= dt;
+      if (p.fireCd <= 0) {
+        if (p.choosing) { p.fireCd = 0.12; }
+        else { fireTurret(p); p.fireCd = 1 / p.fireRate; }
+      }
+    });
+
+    // 子彈
+    for (var bi = S.bullets.length - 1; bi >= 0; bi--) {
+      var b = S.bullets[bi];
+      var owner = simPlayer(b.owner);
+      b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
+      var remove = b.life <= 0 || b.y < -30 || b.x < -30 || b.x > W + 30 || !owner;
+      if (!remove) {
+        for (var ei = 0; ei < S.enemies.length; ei++) {
+          var e = S.enemies[ei];
+          if (e.dead || b.hitIds[e.id]) continue;
+          var rr = e.r + b.r;
+          if (dist2(b.x, b.y, e.x, e.y) < rr * rr) {
+            b.hitIds[e.id] = true;
+            pushFx({ k: "burst", x: b.x, y: b.y, color: owner.frostLv > 0 ? "#8fe8ff" : "#ffd94d", n: 4 });
+            if (owner.frostLv > 0) { e.slowUntil = S.time + 1.1 + owner.frostLv * 0.35; e.slowLv = owner.frostLv; }
+            var hitRes = damageEnemy(e, owner.atk, owner);
+            pushFx({ k: "hit", owner: b.owner, crit: hitRes.crit ? 1 : 0, kill: hitRes.killed ? 1 : 0, dmg: Math.round(hitRes.dmg) });
+            if (owner.boomLv > 0) explode(e.x, e.y, owner.atk, owner, e.id);
+            if (owner.chainLv > 0 && Math.random() < 0.3 + owner.chainLv * 0.06) chainLightning(e, owner.atk, owner);
+            if (b.pierce > 0) b.pierce--; else remove = true;
+            break;
+          }
+        }
+      }
+      if (remove) S.bullets.splice(bi, 1);
+    }
+
+    // 怪物
+    for (var i = S.enemies.length - 1; i >= 0; i--) {
+      var en = S.enemies[i];
+      if (en.dead) { S.enemies.splice(i, 1); continue; }
+      en.flash = Math.max(0, en.flash - dt);
+      var slowed = S.time < en.slowUntil;
+      var slowFactor = slowed ? Math.max(0.38, 0.78 - en.slowLv * 0.09) : 1;
+      if (en.y + en.r < FENCE_Y - 2) {
+        en.y += en.speed * slowFactor * dt;
+        if (en.knock > 0) { en.y -= en.knock * dt; en.knock = Math.max(0, en.knock - dt * 190); }
+        if (en.type === "bat") en.x += Math.sin(S.time * 5 + en.seed) * 46 * dt;
+        en.x = clamp(en.x, LANE_L + en.r * 0.7, LANE_R - en.r * 0.7);
+      } else {
+        en.y = FENCE_Y - en.r;
+        en.atkCd -= dt * slowFactor;
+        if (en.atkCd <= 0) {
+          en.atkCd = 0.95;
+          S.fenceHp -= en.dmg;
+          pushFx({ k: "fenceHit", x: en.x, dmg: Math.round(en.dmg), boss: en.type === "boss" });
+          if (S.fenceHp <= 0) {
+            S.fenceHp = 0;
+            pushFx({ k: "burst", x: W / 2, y: FENCE_Y, color: "#ff6b4a", n: 70, big: true });
+            pushFx({ k: "shake", v: 15 });
+            endRun(false);
+            return;
+          }
+        }
+      }
+    }
+
+    // 經驗光球
+    for (var oi = S.orbs.length - 1; oi >= 0; oi--) {
+      var o = S.orbs[oi];
+      var op = simPlayer(o.owner);
+      if (!op) { S.orbs.splice(oi, 1); continue; }
+      o.t += dt;
+      if (o.t > o.delay) {
+        var tx = op.x, ty = TURRET_ROWS[op.id - 1] - 48;
+        var dx = tx - o.x, dy = ty - o.y;
+        var d = Math.sqrt(dx * dx + dy * dy) || 1;
+        var pull = 260 + o.t * 900;
+        o.vx += (dx / d) * pull * dt * 3.2;
+        o.vy += (dy / d) * pull * dt * 3.2;
+        o.vx *= 0.9; o.vy *= 0.9;
+        if (d < 32) {
+          S.orbs.splice(oi, 1);
+          gainXp(op, o.value);
+          continue;
+        }
+      }
+      o.x += o.vx * dt; o.y += o.vy * dt;
+    }
+  }
+  function endRun(won) {
+    S.phase = won ? "won" : "lost";
+    S.players.forEach(function (p) { p.choosing = false; p.choices = []; });
+    pushFx({ k: "banner", main: won ? "守住了！" : "防線被攻破", sub: won ? "全隊成功守滿 10 波" : "怪物衝破了圍欄" });
+  }
+
+  /* 快照：房主 -> 客人 */
+  function makeSnap() {
+    var fx = S.fxQueue; S.fxQueue = [];
+    return {
+      phase: S.phase, time: Math.round(S.time * 10) / 10, wave: S.wave, kills: S.kills,
+      fenceHp: Math.ceil(S.fenceHp), fenceMax: S.fenceMax,
+      players: S.players.map(function (p) {
+        return {
+          id: p.id, name: p.name, online: p.online,
+          x: Math.round(p.x), aim: Math.round(p.aim * 100) / 100,
+          recoil: Math.round(p.recoil * 10) / 10, muzzle: p.muzzle > 0 ? 1 : 0,
+          level: p.level, xp: Math.floor(p.xp), xpNext: p.xpNext,
+          pending: p.pending, choosing: p.choosing,
+          choices: p.id === undefined ? [] : p.choices,
+          atk: Math.round(p.atk), fireRate: Math.round(p.fireRate * 10) / 10,
+          projectiles: p.projectiles, pierce: p.pierce,
+          boomLv: p.boomLv, frostLv: p.frostLv, chainLv: p.chainLv,
+          crit: Math.round(p.crit * 100) / 100, kills: p.kills,
+          xpMul: Math.round(p.xpMul * 100) / 100,
+          skillCounts: p.skillCounts
+        };
+      }),
+      enemies: S.enemies.map(function (e) {
+        return { id: e.id, type: e.type, x: Math.round(e.x), y: Math.round(e.y), r: e.r,
+                 hp: Math.ceil(e.hp), maxHp: Math.ceil(e.maxHp),
+                 flash: e.flash > 0 ? 1 : 0, slowed: S.time < e.slowUntil ? 1 : 0, seed: Math.round(e.seed) };
+      }),
+      bullets: S.bullets.map(function (b) {
+        return { id: b.id, owner: b.owner, x: Math.round(b.x), y: Math.round(b.y), vx: Math.round(b.vx), vy: Math.round(b.vy), r: b.r };
+      }),
+      orbs: S.orbs.map(function (o) {
+        return { id: o.id, owner: o.owner, x: Math.round(o.x), y: Math.round(o.y) };
+      }),
+      fx: fx
+    };
+  }
+  var snapCd = 0;
+  function hostTick(dt) {
+    simUpdate(dt);
+    // 房主本地也走同一套特效/HUD 路徑
+    var localSnap = makeSnap();
+    snap = localSnap; snapAt = performance.now();
+    applySnapFx(localSnap);
+    snapCd -= dt;
+    if (role === "host" && snapCd <= 0) {
+      snapCd = 1 / 12;
+      localSnap.fx = netFxQueue;   // 客人收到自上次廣播以來累積的全部特效/命中音效事件
+      netFxQueue = [];
+      hostPublish({ t: "snap", s: encodeSnap(localSnap) }, true);
+    }
+    updateHudFromView();
+    maybeShowSkillSheet();
+    maybeShowEnd();
+  }
+
+  /* ================= 檢視（HUD / 選技能 / 結算） ================= */
+  function viewPlayers() { return snap ? snap.players : lobbyPlayers; }
+  function meView() {
+    var ps = viewPlayers();
+    for (var i = 0; i < ps.length; i++) if (ps[i].id === myId) return ps[i];
+    return null;
+  }
+  var hudCache = {};
+  function updateHudFromView() {
+    if (screen !== "game" || !snap) return;
+    var waveTxt = "第 " + snap.wave + " / " + MAX_WAVE + " 波";
+    if (hudCache.wave !== waveTxt) { hudCache.wave = waveTxt; el.hudWave.textContent = waveTxt; }
+    var roomTxt = (role === "solo" ? "單人試玩" : "房間 " + roomCode) + " · " + snap.players.length + " 人";
+    if (hudCache.room !== roomTxt) { hudCache.room = roomTxt; el.hudRoom.textContent = roomTxt; }
+    var fenceTxt = Math.max(0, snap.fenceHp) + " / " + snap.fenceMax;
+    if (hudCache.fence !== fenceTxt) {
+      hudCache.fence = fenceTxt; el.hudFence.textContent = fenceTxt;
+      var pct = clamp(snap.fenceHp / snap.fenceMax * 100, 0, 100);
+      el.fenceFill.style.width = pct + "%";
+      el.fenceFill.classList.toggle("low", pct < 32);
+    }
+    var chips = snap.players.map(function (p) {
+      return p.id + ":" + p.name + ":" + p.level + ":" + (p.online ? 1 : 0) + ":" + (p.choosing ? 1 : 0);
+    }).join("|") + "#" + myId;
+    if (hudCache.chips !== chips) {
+      hudCache.chips = chips;
+      el.playersRow.innerHTML = snap.players.map(function (p) {
+        return '<span class="pchip' + (p.id === myId ? " me" : "") + (p.online ? "" : " off") + '">' +
+          '<span class="dot" style="background:' + COLORS[p.id - 1] + '"></span>' +
+          '<span class="nm">' + esc(p.name) + "</span>" +
+          '<span class="lv">Lv.' + p.level + "</span>" +
+          (p.choosing ? '<span class="choosing">選技能中</span>' : "") +
+          (p.online ? "" : '<span>斷線</span>') +
+          "</span>";
+      }).join("");
+    }
+    var me = meView();
+    if (me) {
+      var xpTxt = "Lv." + me.level + " 經驗 " + me.xp + " / " + me.xpNext + (me.pending > 0 ? " · 待選技能 ×" + me.pending : "");
+      if (hudCache.xp !== xpTxt) {
+        hudCache.xp = xpTxt; el.myXpLab.textContent = xpTxt;
+        el.xpFill.style.width = clamp(me.xp / me.xpNext * 100, 0, 100) + "%";
+      }
+    }
+    renderSkillBar(me);
+  }
+
+  /* 右上角技能被動欄：只顯示自己的已選技能 */
+  function skillEffectText(id, me, count) {
+    switch (id) {
+      case "atk": return "目前攻擊力 " + Math.round(me.atk) + "，每一發直射子彈都吃這個傷害。";
+      case "rate": return "目前射速每秒 " + (+me.fireRate).toFixed(1) + " 發，持續直直往前射擊。";
+      case "multi": return "目前同時直射 " + me.projectiles + " 發子彈，平行往前覆蓋更寬的站位。";
+      case "pierce": return "子彈命中後可再穿透 " + me.pierce + " 隻怪物，沿直線打穿一整列。";
+      case "boom": return "爆炸 Lv." + me.boomLv + "：命中時爆炸，半徑約 " + (52 + me.boomLv * 16) + "，對周圍怪物造成約 " + Math.round((0.45 + me.boomLv * 0.13) * 100) + "% 攻擊力的範圍傷害。";
+      case "frost": return "冰霜 Lv." + me.frostLv + "：命中緩速怪物約 " + Math.round((1 - Math.max(0.38, 0.78 - me.frostLv * 0.09)) * 100) + "%，持續約 " + (1.1 + me.frostLv * 0.35).toFixed(1) + " 秒。";
+      case "chain": return "閃電鏈 Lv." + me.chainLv + "：命中時有 " + Math.round((0.3 + me.chainLv * 0.06) * 100) + "% 機率放出閃電，跳擊附近最多 " + me.chainLv + " 隻怪物。";
+      case "crit": return "目前暴擊率 " + Math.round(me.crit * 100) + "%，暴擊造成 2 倍傷害並有專屬音效。";
+      case "repair": return "已使用 " + count + " 次：每次立刻修復共享防線 35% 血量。";
+      case "armor": return "共享防線血量上限目前 " + (snap ? snap.fenceMax : "—") + "，已加固 " + count + " 次。";
+      case "xp": return "你擊殺獲得的經驗值目前為 " + Math.round((me.xpMul || Math.pow(1.25, count)) * 100) + "%，升等更快。";
+      default: return "";
+    }
+  }
+  function renderSkillBar(me) {
+    var counts = (me && me.skillCounts) || {};
+    // 偵測新選/疊層 -> 閃爍提示（第一次渲染不閃，避免重連誤報）
+    if (prevSkillCounts) {
+      Object.keys(counts).forEach(function (id) {
+        if ((counts[id] || 0) > (prevSkillCounts[id] || 0)) {
+          skillFlashId = id;
+          skillFlashUntil = performance.now() + 1750;
+          setTimeout(function () {
+            if (performance.now() >= skillFlashUntil) { hudCache.skills = ""; updateHudFromView(); }
+          }, 1800);
+        }
+      });
+    }
+    prevSkillCounts = {};
+    Object.keys(counts).forEach(function (id) { prevSkillCounts[id] = counts[id]; });
+
+    var ids = Object.keys(counts).filter(function (id) { return counts[id] > 0 && skillById(id); });
+    if (skillDetailId && ids.indexOf(skillDetailId) < 0) skillDetailId = "";
+    var flashing = skillFlashId && performance.now() < skillFlashUntil ? skillFlashId : "";
+    var sig = ids.map(function (id) { return id + "x" + counts[id]; }).join("|") +
+      "#" + skillDetailId + "#" + flashing +
+      (me ? "#" + Math.round(me.atk) + "," + me.fireRate + "," + me.projectiles + "," + me.pierce + "," + me.boomLv + "," + me.frostLv + "," + me.chainLv + "," + me.crit + "," + (snap ? snap.fenceMax : 0) : "");
+    if (hudCache.skills === sig) return;
+    hudCache.skills = sig;
+
+    if (!ids.length) {
+      el.skillBar.innerHTML = '<span class="skill-empty">尚未選擇技能</span>';
+      el.skillDetail.className = "skill-detail";
+      el.skillDetail.innerHTML = "";
+      return;
+    }
+    el.skillBar.innerHTML = ids.map(function (id) {
+      var s = skillById(id), rar = skillRarity(id), n = counts[id];
+      return '<button class="skill-slot' + (id === skillDetailId ? " sel" : "") + (id === flashing ? " new" : "") +
+        '" type="button" data-skill="' + id + '" style="--accent:' + s.color + ";--rarity:" + rar.color + '"' +
+        ' aria-label="' + esc(s.name) + "（" + rar.label + "）已擁有 " + n + ' 層，點看詳情" title="' + esc(s.name) + " ×" + n + '">' +
+        ICONS[s.icon] +
+        (n > 1 ? '<span class="stack-badge">×' + n + "</span>" : "") +
+        "</button>";
+    }).join("");
+
+    if (skillDetailId) {
+      var ds = skillById(skillDetailId), drar = skillRarity(skillDetailId), dn = counts[skillDetailId];
+      el.skillDetail.className = "skill-detail open";
+      el.skillDetail.style.setProperty("--accent", ds.color);
+      el.skillDetail.style.setProperty("--rarity", drar.color);
+      el.skillDetail.innerHTML =
+        '<div class="d-head"><span class="d-icon">' + ICONS[ds.icon] + '</span>' +
+        '<span class="d-name">' + esc(ds.name) + "</span>" +
+        '<button class="d-close" type="button" data-close-detail="1" aria-label="收起技能詳情">×</button></div>' +
+        '<div class="d-chips"><span class="d-chip">' + drar.label + '</span><span class="d-chip count">已擁有 ×' + dn + "</span></div>" +
+        '<div class="d-effect">' + esc(skillEffectText(skillDetailId, me, dn)) + "</div>" +
+        '<div class="d-hint">再點一次圖示即可收起</div>';
+    } else {
+      el.skillDetail.className = "skill-detail";
+      el.skillDetail.innerHTML = "";
+    }
+  }
+
+  function maybeShowSkillSheet() {
+    if (screen !== "game" || !snap || snap.phase !== "playing") {
+      if (skillSheetKey) { skillSheetKey = ""; el.skillSheet.classList.remove("open"); }
+      return;
+    }
+    var me = meView();
+    if (!me || !me.choosing || !me.choices || !me.choices.length) {
+      if (skillSheetKey) { skillSheetKey = ""; el.skillSheet.classList.remove("open"); }
+      return;
+    }
+    var key = me.level + ":" + me.pending + ":" + me.choices.join(",");
+    if (key === skillSheetKey) return;
+    var wasOpen = el.skillSheet.classList.contains("open"); // 已開著又換組 = 洗牌結果，不重播升等音
+    skillSheetKey = key;
+    el.skillTitle.textContent = "升等！Lv." + me.level + " 挑選技能";
+    el.skillSub.textContent = "只有你的砲台暫停，隊友繼續戰鬥中 · 不喜歡就洗牌換一組" + (me.pending > 1 ? "（還有 " + me.pending + " 次待選）" : "");
+    var fakeS = { fenceHp: snap.fenceHp, fenceMax: snap.fenceMax };
+    el.skillCards.innerHTML = me.choices.map(function (id) {
+      var s = skillById(id);
+      if (!s) return "";
+      var count = (me.skillCounts && me.skillCounts[id]) || 0;
+      return '<button class="skill-card" type="button" data-skill="' + s.id + '" style="--accent:' + s.color + '">' +
+        '<span class="skill-icon">' + ICONS[s.icon] + "</span>" +
+        '<span class="skill-body"><span class="skill-name">' + s.name +
+          '<span class="skill-lv">' + skillRarity(id).label + " · " + (count > 0 ? "已擁有 ×" + count : "新技能") + "</span></span>" +
+          '<span class="skill-desc">' + esc(s.desc(me, fakeS)) + "</span></span></button>";
+    }).join("");
+    Array.prototype.forEach.call(el.skillCards.querySelectorAll(".skill-card"), function (card) {
+      card.addEventListener("click", function () {
+        ensureAudio(); sndPick();
+        chooseSkill(card.getAttribute("data-skill"));
+      });
+    });
+    el.skillSheet.classList.add("open");
+    setRerollBusy(false);
+    if (!wasOpen) sndLevel();
+  }
+  function chooseSkill(id) {
+    skillSheetKey = "";
+    el.skillSheet.classList.remove("open");
+    setRerollBusy(false);
+    if (role === "host" || role === "solo") hostApplySkill(myId, id);
+    else if (role === "guest") guestSend({ t: "skill", id: id });
+  }
+  function setRerollBusy(busy) {
+    if (rerollBusyTimer) { clearTimeout(rerollBusyTimer); rerollBusyTimer = null; }
+    if (!el.btnReroll) return;
+    el.btnReroll.disabled = !!busy;
+    if (el.rerollLab) el.rerollLab.textContent = busy ? "洗牌中…" : "洗牌換一組技能";
+  }
+  /* 洗牌：不限次數。房主/單人直接重抽；客人送請求給房主，
+     房主排除上一組重抽後經快照同步回來（按鈕先鎖住等新一組，逾時自動解鎖）。 */
+  function rerollSkill() {
+    var me = meView();
+    if (!me || !me.choosing || !me.choices || !me.choices.length) return;
+    ensureAudio(); sndShuffle();
+    if (role === "host" || role === "solo") {
+      hostRerollSkill(myId);
+    } else if (role === "guest") {
+      setRerollBusy(true);
+      guestSend({ t: "reroll" });
+      rerollBusyTimer = setTimeout(function () { setRerollBusy(false); }, 1600);
+    }
+  }
+
+  function maybeShowEnd() {
+    if (screen !== "game" || !snap || snap.phase === "playing") return;
+    var key = snap.phase + ":" + snap.kills + ":" + snap.wave;
+    if (endShownFor === key) return;
+    endShownFor = key;
+    el.skillSheet.classList.remove("open"); skillSheetKey = "";
+    var won = snap.phase === "won";
+    var isHost = role === "host" || role === "solo";
+    var rows = snap.players.map(function (p) {
+      var total = 0;
+      Object.keys(p.skillCounts || {}).forEach(function (k) { total += p.skillCounts[k]; });
+      return '<div class="player-row"><span class="dot" style="background:' + COLORS[p.id - 1] + '"></span>' +
+        '<span class="nm">' + esc(p.name) + (p.id === myId ? "（你）" : "") + "</span>" +
+        '<span class="tag">Lv.' + p.level + " · 擊殺 " + p.kills + " · 技能 ×" + total + "</span></div>";
+    }).join("");
+    openScreen(
+      '<div class="panel">' +
+        "<h2>" + (won ? "勝利！防線守住了" : "防線被攻破了") + "</h2>" +
+        '<p class="sub">' + (won
+          ? "全隊成功守滿 10 波，太厲害了！"
+          : "怪物衝破了圍欄……調整技能搭配，再挑戰一次吧！") + "</p>" +
+        '<div class="result-grid">' +
+          '<div class="result-cell"><div class="v">' + snap.wave + ' / ' + MAX_WAVE + '</div><div class="k">抵達波次</div></div>' +
+          '<div class="result-cell"><div class="v">' + snap.kills + '</div><div class="k">全隊擊殺</div></div>' +
+          '<div class="result-cell"><div class="v">' + snap.players.length + ' 人</div><div class="k">合作人數</div></div>' +
+        "</div>" +
+        '<div class="player-list">' + rows + "</div>" +
+        '<div class="stack">' +
+          (isHost
+            ? '<button class="big-btn" id="btnAgain" type="button">再來一局（全隊同步）</button>'
+            : '<div class="status-line" id="statusLine">等待房主決定是否再來一局…</div>') +
+          (role === "solo"
+            ? '<button class="ghost-btn" id="btnEndHome" type="button">回首頁</button>'
+            : '<button class="ghost-btn" id="btnEndLobby" type="button">回大廳</button>') +
+        "</div>" +
+      "</div>"
+    );
+    var again = $("btnAgain");
+    if (again) again.addEventListener("click", function () { ensureAudio(); hostStartRun(); });
+    var bl = $("btnEndLobby");
+    if (bl) bl.addEventListener("click", function () {
+      if (role === "host") {
+        S = null; snap = null;
+        lobbyPlayers = lobbyPlayers.filter(function (p) { return p.online !== false || p.id === 1; });
+        broadcastLobby();
+        showLobby();
+      } else {
+        // 客人回大廳等房主；房主重開時會收到 start 自動進場
+        closeScreen();
+        showLobby();
+        setStatus("已回到大廳，等待房主開始下一局…");
+      }
+    });
+    var bh = $("btnEndHome");
+    if (bh) bh.addEventListener("click", function () { leaveToHome(""); });
+    if (won) sndLevel(); else tone(220, 0.5, "sawtooth", 0.06, 60);
+  }
+
+  /* ================= 本地特效 ================= */
+  function fxScale() { return fxLevel === 0 ? 0.35 : fxLevel === 2 ? 1.7 : 1; }
+  function burst(x, y, color, n, big) {
+    n = Math.round(n * fxScale());
+    for (var i = 0; i < n; i++) {
+      if (particles.length > 360) return;
+      var a = Math.random() * Math.PI * 2, sp = rand(50, big ? 300 : 180);
+      particles.push({
+        x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 30,
+        life: rand(0.3, big ? 0.9 : 0.65), maxLife: 0.9,
+        size: rand(2.5, big ? 7 : 5), color: color, grav: 320
+      });
+    }
+  }
+  function addFloater(x, y, text, color, size) {
+    if (floaters.length > 44) floaters.shift();
+    floaters.push({ x: x + rand(-7, 7), y: y, text: text, color: color, size: size || 14, life: 0.85, vy: -54 });
+  }
+  function applySnapFx(s) {
+    if (!s || !s.fx) return;
+    var hits = [];
+    s.fx.forEach(function (fx) {
+      if (fx.k === "hit") { hits.push(fx); return; }
+      if (fx.k === "burst") burst(fx.x, fx.y, fx.color, fx.n || 10, fx.big);
+      else if (fx.k === "floater") addFloater(fx.x, fx.y, fx.text, fx.color, fx.size);
+      else if (fx.k === "ring") ringsFx.push({ x: fx.x, y: fx.y, r: 8, maxR: fx.maxR, life: 0.32, maxLife: 0.32, color: fx.color });
+      else if (fx.k === "bolt") {
+        var pts = [], segs = 5;
+        for (var i = 0; i <= segs; i++) {
+          var t = i / segs;
+          pts.push({ x: fx.x1 + (fx.x2 - fx.x1) * t + (i > 0 && i < segs ? rand(-11, 11) : 0),
+                     y: fx.y1 + (fx.y2 - fx.y1) * t + (i > 0 && i < segs ? rand(-11, 11) : 0) });
+        }
+        boltsFx.push({ pts: pts, life: 0.16 });
+      }
+      else if (fx.k === "banner") showBanner(fx.main, fx.sub);
+      else if (fx.k === "shake") shake = Math.max(shake, fx.v * (fxLevel === 0 ? 0.4 : 1));
+      else if (fx.k === "fenceHit") {
+        fenceFlash = 1;
+        shake = Math.max(shake, (fx.boss ? 10 : 4.5) * (fxLevel === 0 ? 0.4 : 1));
+        burst(fx.x, FENCE_Y + 4, "#ffb03a", 8, false);
+        addFloater(fx.x, FENCE_Y - 16, "-" + fx.dmg, "#ff8a7a", 15);
+        sndFence();
+      }
+      else if (fx.k === "heal") {
+        for (var j = 0; j < Math.round(24 * fxScale()); j++) {
+          particles.push({ x: rand(36, W - 36), y: FENCE_Y + rand(-4, 16), vx: rand(-14, 14), vy: rand(-85, -45),
+                           life: rand(0.6, 1.1), maxLife: 1.1, size: rand(2.5, 5), color: "#8fe388", grav: -60 });
+        }
+      }
+    });
+    // 命中音效：自己砲台優先，其次擊殺、暴擊；sndHit 內再做時間限流防爆音
+    if (hits.length) {
+      hits.sort(function (a, b) {
+        function score(h) { return (h.owner === myId ? 4 : 0) + (h.kill ? 3 : 0) + (h.crit ? 2 : 0); }
+        return score(b) - score(a);
+      });
+      hits.forEach(function (h) { sndHit(h); });
+    }
+    s.fx = [];
+  }
+  function updateFx(dt) {
+    var i, p;
+    for (i = particles.length - 1; i >= 0; i--) {
+      p = particles[i]; p.life -= dt;
+      if (p.life <= 0) { particles.splice(i, 1); continue; }
+      p.vy += p.grav * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+    }
+    for (i = floaters.length - 1; i >= 0; i--) {
+      p = floaters[i]; p.life -= dt; p.y += p.vy * dt; p.vy *= 0.92;
+      if (p.life <= 0) floaters.splice(i, 1);
+    }
+    for (i = boltsFx.length - 1; i >= 0; i--) { boltsFx[i].life -= dt; if (boltsFx[i].life <= 0) boltsFx.splice(i, 1); }
+    for (i = ringsFx.length - 1; i >= 0; i--) {
+      p = ringsFx[i]; p.life -= dt; p.r += (p.maxR - p.r) * Math.min(1, dt * 13);
+      if (p.life <= 0) ringsFx.splice(i, 1);
+    }
+    shake = Math.max(0, shake - dt * 34);
+    fenceFlash = Math.max(0, fenceFlash - dt * 3);
+  }
+
+  /* ================= 音效 ================= */
+  var audioCtx = null;
+  function ensureAudio() {
+    if (!audioCtx) {
+      try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { audioCtx = null; }
+    }
+    if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+  }
+  function tone(freq, dur, type, vol, slideTo) {
+    if (!audioCtx || muted) return;
+    var t = audioCtx.currentTime;
+    var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type || "square"; o.frequency.setValueAtTime(freq, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(30, slideTo), t + dur);
+    g.gain.setValueAtTime(vol || 0.05, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+  var lastFenceSnd = 0;
+  function sndFence() {
+    var now = performance.now();
+    if (now - lastFenceSnd < 160) return;
+    lastFenceSnd = now;
+    tone(110, 0.16, "sawtooth", 0.045, 70);
+  }
+  function sndLevel() { [523, 659, 784, 1046].forEach(function (f, i) { setTimeout(function () { tone(f, 0.18, "triangle", 0.055); }, i * 90); }); }
+  function sndPick() { tone(880, 0.12, "triangle", 0.05, 1320); }
+  function sndShuffle() { [660, 880, 990].forEach(function (f, i) { setTimeout(function () { tone(f, 0.1, "triangle", 0.045); }, i * 55); }); }
+
+  /* 普攻命中音效：短促打擊聲，音高微隨機、音量依傷害；暴擊/擊殺專屬。
+     自己砲台為主音量，隊友較小聲；90ms 內最多 3 聲（擊殺可到 4 聲）防爆音。 */
+  var hitSndTimes = [], hitSndCount = 0, noiseBuffer = null;
+  function noisePop(vol, freq) {
+    if (!audioCtx || muted) return;
+    try {
+      if (!noiseBuffer) {
+        noiseBuffer = audioCtx.createBuffer(1, Math.floor(audioCtx.sampleRate * 0.08), audioCtx.sampleRate);
+        var data = noiseBuffer.getChannelData(0);
+        for (var i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+      }
+      var t = audioCtx.currentTime;
+      var src = audioCtx.createBufferSource(); src.buffer = noiseBuffer;
+      var filter = audioCtx.createBiquadFilter(); filter.type = "bandpass"; filter.frequency.value = freq; filter.Q.value = 0.8;
+      var g = audioCtx.createGain();
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+      src.connect(filter); filter.connect(g); g.connect(audioCtx.destination);
+      src.start(t); src.stop(t + 0.09);
+    } catch (e) {}
+  }
+  function sndHit(fx) {
+    if (!audioCtx || muted) return;
+    var now = performance.now();
+    hitSndTimes = hitSndTimes.filter(function (t) { return now - t < 90; });
+    if (hitSndTimes.length >= (fx.kill ? 4 : 3)) return;
+    hitSndTimes.push(now);
+    hitSndCount++;
+    var own = fx.owner === myId;
+    var vol = clamp((own ? 0.13 : 0.05) * clamp((fx.dmg || 16) / 34, 0.55, 1.5), 0.02, 0.2);
+    if (fx.kill) {
+      var base = rand(620, 700);
+      tone(base, 0.09, "triangle", vol, base * 1.5);
+      setTimeout(function () { tone(base * 1.5, 0.13, "triangle", vol * 0.9, base * 2); }, 55);
+      noisePop(vol * 0.8, 1500);
+    } else if (fx.crit) {
+      tone(rand(900, 1080), 0.085, "square", vol * 0.75, 620);
+      noisePop(vol * 0.9, 1900);
+    } else {
+      var pitch = own ? rand(520, 680) : rand(400, 520);
+      tone(pitch, 0.055, "triangle", vol, pitch * 0.72);
+      noisePop(vol * 0.65, own ? 1250 : 950);
+    }
+  }
+  // 頁面隱藏時停止音效，回到前景再恢復（需先經使用者手勢建立 AudioContext）
+  document.addEventListener("visibilitychange", function () {
+    if (!audioCtx) return;
+    if (document.hidden) { try { audioCtx.suspend(); } catch (e) {} }
+    else if (!muted) { try { audioCtx.resume(); } catch (e) {} }
+  });
+
+  /* ================= 繪圖 ================= */
+  var seed = 987654;
+  function srand() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
+  var decor = [];
+  (function buildDecor() {
+    for (var i = 0; i < 44; i++) {
+      var left = srand() < 0.5;
+      decor.push({
+        kind: srand() < 0.62 ? "tree" : (srand() < 0.55 ? "rock" : "flower"),
+        x: left ? 6 + srand() * 46 : W - 52 + srand() * 46,
+        y: 34 + srand() * (H - 80), s: 0.7 + srand() * 0.8
+      });
+    }
+    decor.sort(function (a, b) { return a.y - b.y; });
+  })();
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  function circle(x, y, r, fill) {
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  }
+  function drawBackground(now) {
+    var g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "#5d9c7a"); g.addColorStop(0.55, "#4c8a6d"); g.addColorStop(1, "#3d7a63");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    var lg = ctx.createLinearGradient(LANE_L, 0, LANE_R, 0);
+    lg.addColorStop(0, "#c99a68"); lg.addColorStop(0.5, "#deb07e"); lg.addColorStop(1, "#c99a68");
+    ctx.fillStyle = lg; ctx.fillRect(LANE_L, 0, LANE_R - LANE_L, H);
+    ctx.fillStyle = "rgba(160,110,60,.18)";
+    for (var i = 0; i < 5; i++) ctx.fillRect(LANE_L + 30 + i * 66, 0, 22, H);
+    for (var pi = 0; pi < 24; pi++) {
+      ctx.fillStyle = pi % 3 === 0 ? "rgba(150,100,55,.13)" : "rgba(255,230,190,.12)";
+      ctx.beginPath();
+      ctx.ellipse(LANE_L + 36 + ((pi * 97) % 284), 70 + ((pi * 173) % 500), 10 + (pi % 4) * 4, 5 + (pi % 3) * 2, (pi % 5) * 0.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = "rgba(255,244,214,.5)";
+    for (var y = -64 + laneScroll; y < FENCE_Y; y += 64) { roundRect(W / 2 - 4, y, 8, 30, 4); ctx.fill(); }
+    for (var sy = 8; sy < H; sy += 34) {
+      circle(LANE_L - 2, sy, 9, "#8d9aa5"); circle(LANE_L - 5, sy - 3, 5, "#aebbc4");
+      circle(LANE_R + 2, sy + 16, 9, "#8d9aa5"); circle(LANE_R - 1, sy + 13, 5, "#aebbc4");
+    }
+    decor.forEach(function (d) {
+      if (d.kind === "tree") {
+        ctx.fillStyle = "#6b4a2f"; ctx.fillRect(d.x - 3 * d.s, d.y, 6 * d.s, 16 * d.s);
+        circle(d.x, d.y - 14 * d.s, 19 * d.s, "#2f7d5b");
+        circle(d.x - 13 * d.s, d.y - 4 * d.s, 13 * d.s, "#37936a");
+        circle(d.x + 13 * d.s, d.y - 5 * d.s, 14 * d.s, "#37936a");
+        circle(d.x - 5 * d.s, d.y - 20 * d.s, 11 * d.s, "#45a878");
+      } else if (d.kind === "rock") {
+        ctx.fillStyle = "#93a3ad";
+        ctx.beginPath();
+        ctx.ellipse(d.x, d.y, 13 * d.s, 9 * d.s, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#aebbc4";
+        ctx.beginPath();
+        ctx.ellipse(d.x - 4 * d.s, d.y - 3 * d.s, 7 * d.s, 4.5 * d.s, -0.4, 0, Math.PI * 2); ctx.fill();
+      } else {
+        var cols = ["#ffb7d5", "#ffe28a", "#ffffff"];
+        for (var f = 0; f < 5; f++) {
+          var a = f / 5 * Math.PI * 2;
+          circle(d.x + Math.cos(a) * 5 * d.s, d.y + Math.sin(a) * 5 * d.s, 3.6 * d.s, cols[Math.floor(d.x + d.y) % 3]);
+        }
+        circle(d.x, d.y, 3 * d.s, "#f5a623");
+      }
+    });
+    // 防線圍欄
+    var flash = fenceFlash;
+    ctx.fillStyle = flash > 0.3 ? "#a8643c" : "#8a5a34";
+    ctx.fillRect(18, FENCE_Y + 6, W - 36, 10);
+    ctx.fillStyle = flash > 0.3 ? "#c07a48" : "#a06a3e";
+    ctx.fillRect(18, FENCE_Y + 22, W - 36, 8);
+    for (var fx = 30; fx < W - 20; fx += 42) {
+      ctx.fillStyle = flash > 0.3 ? "#b06c40" : "#96653a";
+      roundRect(fx - 7, FENCE_Y - 4, 14, 42, 5); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(fx - 7, FENCE_Y - 4); ctx.lineTo(fx, FENCE_Y - 15); ctx.lineTo(fx + 7, FENCE_Y - 4);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,.14)";
+      ctx.fillRect(fx - 5, FENCE_Y - 2, 3.5, 36);
+    }
+    if (flash > 0) {
+      ctx.fillStyle = "rgba(255,107,74," + (flash * 0.20) + ")";
+      ctx.fillRect(0, FENCE_Y - 18, W, 58);
+    }
+  }
+
+  function drawEnemy(e, x, y, now) {
+    var bob = Math.sin(now * 6 + e.seed) * 2.2;
+    var yy = y + bob;
+    // 影子
+    ctx.fillStyle = "rgba(60,40,20,.25)";
+    ctx.beginPath(); ctx.ellipse(x, y + e.r * 0.92, e.r * 0.85, e.r * 0.30, 0, 0, Math.PI * 2); ctx.fill();
+    var body = { slime: "#7ed957", bat: "#8e6cc8", beetle: "#e07b4f", golem: "#93a3ad", boss: "#d9573b" }[e.type];
+    var dark = { slime: "#4da832", bat: "#6a4ba3", beetle: "#b85a33", golem: "#6e7f8c", boss: "#a83a24" }[e.type];
+    if (e.flash) { body = "#ffffff"; }
+    if (e.type === "bat") {
+      var flap = Math.sin(now * 16 + e.seed) * 0.55;
+      ctx.fillStyle = dark;
+      [-1, 1].forEach(function (side) {
+        ctx.save(); ctx.translate(x, yy); ctx.scale(side, 1); ctx.rotate(-flap * 0.6);
+        ctx.beginPath();
+        ctx.moveTo(6, 0); ctx.quadraticCurveTo(26, -14, 34, -2); ctx.quadraticCurveTo(24, 2, 26, 10);
+        ctx.quadraticCurveTo(16, 6, 8, 10); ctx.closePath(); ctx.fill();
+        ctx.restore();
+      });
+      circle(x, yy, e.r, body);
+      ctx.fillStyle = dark;
+      ctx.beginPath(); ctx.moveTo(x - 9, yy - e.r + 3); ctx.lineTo(x - 5, yy - e.r - 9); ctx.lineTo(x - 1, yy - e.r + 2); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(x + 9, yy - e.r + 3); ctx.lineTo(x + 5, yy - e.r - 9); ctx.lineTo(x + 1, yy - e.r + 2); ctx.closePath(); ctx.fill();
+    } else if (e.type === "beetle") {
+      ctx.strokeStyle = dark; ctx.lineWidth = 4; ctx.lineCap = "round";
+      [-1, 1].forEach(function (side) {
+        for (var l = 0; l < 3; l++) {
+          var ly = yy - 8 + l * 10, sway = Math.sin(now * 10 + e.seed + l * 2) * 3;
+          ctx.beginPath(); ctx.moveTo(x + side * (e.r - 4), ly);
+          ctx.lineTo(x + side * (e.r + 10), ly + 7 + sway); ctx.stroke();
+        }
+      });
+      circle(x, yy, e.r, body);
+      ctx.strokeStyle = dark; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(x, yy - e.r + 4); ctx.lineTo(x, yy + e.r - 4); ctx.stroke();
+      ctx.beginPath(); ctx.arc(x, yy, e.r * 0.62, 0.3, Math.PI - 0.3); ctx.stroke();
+      // 角
+      ctx.strokeStyle = "#7a4a2a"; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(x, yy + e.r - 6); ctx.quadraticCurveTo(x + 2, yy + e.r + 10, x - 4, yy + e.r + 16); ctx.stroke();
+    } else if (e.type === "golem" || e.type === "boss") {
+      var s = e.type === "boss" ? 1.55 : 1;
+      ctx.fillStyle = dark;
+      roundRect(x - e.r * 0.95, yy - e.r * 0.55, e.r * 0.42, e.r * 1.15, 10 * s); ctx.fill();
+      roundRect(x + e.r * 0.53, yy - e.r * 0.55, e.r * 0.42, e.r * 1.15, 10 * s); ctx.fill();
+      ctx.fillStyle = body;
+      roundRect(x - e.r * 0.78, yy - e.r * 0.95, e.r * 1.56, e.r * 1.9, 16 * s); ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,.18)";
+      roundRect(x - e.r * 0.62, yy - e.r * 0.82, e.r * 0.5, e.r * 1.5, 12 * s); ctx.fill();
+      if (e.type === "boss") {
+        // 熔岩裂紋 + 角
+        ctx.strokeStyle = "#ffb03a"; ctx.lineWidth = 3.5; ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(x - 26, yy + 6); ctx.lineTo(x - 12, yy + 22); ctx.lineTo(x - 20, yy + 40); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x + 24, yy - 2); ctx.lineTo(x + 12, yy + 16); ctx.lineTo(x + 22, yy + 34); ctx.stroke();
+        ctx.fillStyle = "#5c2e1e";
+        [-1, 1].forEach(function (side) {
+          ctx.beginPath();
+          ctx.moveTo(x + side * e.r * 0.55, yy - e.r * 0.88);
+          ctx.quadraticCurveTo(x + side * e.r * 1.05, yy - e.r * 1.25, x + side * e.r * 0.95, yy - e.r * 1.55);
+          ctx.quadraticCurveTo(x + side * e.r * 0.72, yy - e.r * 1.2, x + side * e.r * 0.34, yy - e.r * 1.02);
+          ctx.closePath(); ctx.fill();
+        });
+      } else {
+        ctx.fillStyle = "#5f8f5a";
+        circle(x - e.r * 0.4, yy - e.r * 0.9, 8, "#5f8f5a");
+        circle(x + e.r * 0.34, yy - e.r * 0.98, 6.5, "#6fa368");
+      }
+    } else { // slime
+      var squash = 1 + Math.sin(now * 7 + e.seed) * 0.07;
+      ctx.fillStyle = body;
+      ctx.beginPath();
+      ctx.ellipse(x, yy + e.r * 0.18, e.r * squash, e.r * (2 - squash) * 0.92, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,.35)";
+      ctx.beginPath(); ctx.ellipse(x - e.r * 0.36, yy - e.r * 0.34, e.r * 0.3, e.r * 0.18, -0.6, 0, Math.PI * 2); ctx.fill();
+    }
+    // 眼睛（朝下瞪防線）
+    var eyeY = yy + e.r * 0.12, eyeDX = e.r * 0.36, eyeR = Math.max(3.2, e.r * 0.17);
+    [-1, 1].forEach(function (side) {
+      circle(x + side * eyeDX, eyeY, eyeR, "#ffffff");
+      circle(x + side * eyeDX, eyeY + eyeR * 0.35, eyeR * 0.55, e.type === "boss" ? "#ff3b1f" : "#263238");
+    });
+    // 嘴
+    ctx.strokeStyle = "rgba(38,50,56,.75)"; ctx.lineWidth = Math.max(2, e.r * 0.09); ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.arc(x, yy + e.r * 0.52, e.r * 0.26, Math.PI * 1.12, Math.PI * 1.88);
+    ctx.stroke();
+    if (e.slowed) {
+      ctx.strokeStyle = "rgba(143,232,255,.85)"; ctx.lineWidth = 2.5;
+      circle(x, yy, e.r + 4, null); ctx.stroke();
+      circle(x - e.r * 0.5, yy - e.r * 0.7, 3, "#c9f4ff");
+      circle(x + e.r * 0.55, yy - e.r * 0.45, 2.4, "#c9f4ff");
+    }
+    // 血條
+    var bw = Math.max(38, e.r * 1.9), pct = clamp(e.hp / e.maxHp, 0, 1);
+    if (pct < 1) {
+      var bx = x - bw / 2, by = yy - e.r - (e.type === "boss" ? 30 : 15);
+      ctx.fillStyle = "rgba(10,26,34,.72)";
+      roundRect(bx - 1.5, by - 1.5, bw + 3, (e.type === "boss" ? 11 : 8) + 3, 5); ctx.fill();
+      ctx.fillStyle = pct > 0.45 ? "#57d977" : pct > 0.22 ? "#ffb03a" : "#ff6b4a";
+      if (pct > 0.01) { roundRect(bx, by, bw * pct, e.type === "boss" ? 11 : 8, 4); ctx.fill(); }
+      if (e.type === "boss") {
+        ctx.fillStyle = "#fff"; ctx.font = "900 11px 'Noto Sans TC', sans-serif";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(fmtNum(e.hp) + " / " + fmtNum(e.maxHp), x, by + 5.5);
+      }
+    }
+  }
+
+  function drawTurret(p, x, now) {
+    var y = TURRET_ROWS[p.id - 1];
+    var color = COLORS[p.id - 1];
+    var isMe = p.id === myId;
+    ctx.fillStyle = "rgba(60,40,20,.28)";
+    ctx.beginPath(); ctx.ellipse(x, y + 22, 30, 9, 0, 0, Math.PI * 2); ctx.fill();
+    if (isMe) {
+      ctx.strokeStyle = "rgba(255,217,77," + (0.55 + Math.sin(now * 5) * 0.25) + ")";
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(x, y + 20, 38, 13, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    // 底座
+    ctx.fillStyle = "#546e7a";
+    roundRect(x - 27, y + 2, 54, 20, 8); ctx.fill();
+    ctx.fillStyle = "#78909c";
+    roundRect(x - 27, y + 2, 54, 8, 6); ctx.fill();
+    [-17, 17].forEach(function (dx) {
+      circle(x + dx, y + 22, 8, "#37474f");
+      circle(x + dx, y + 22, 3.6, "#90a4ae");
+    });
+    // 砲管
+    ctx.save();
+    ctx.translate(x, y - 16);
+    ctx.rotate(p.aim + Math.PI / 2);
+    ctx.translate(0, p.recoil || 0);
+    ctx.fillStyle = "#37474f";
+    roundRect(-6, -40, 12, 34, 5); ctx.fill();
+    ctx.fillStyle = color;
+    roundRect(-6, -40, 12, 9, 4); ctx.fill();
+    if (p.muzzle) {
+      ctx.fillStyle = "rgba(255,217,77,.95)";
+      ctx.beginPath();
+      ctx.moveTo(0, -58); ctx.lineTo(7, -42); ctx.lineTo(-7, -42); ctx.closePath(); ctx.fill();
+      circle(0, -46, 6, "rgba(255,160,60,.9)");
+    }
+    ctx.restore();
+    // 砲塔身
+    var grad = ctx.createLinearGradient(x, y - 38, x, y + 6);
+    grad.addColorStop(0, color); grad.addColorStop(1, shade(color, -42));
+    ctx.fillStyle = p.online ? grad : "#78909c";
+    ctx.beginPath(); ctx.arc(x, y - 8, 24, Math.PI, 0); ctx.closePath(); ctx.fill();
+    roundRect(x - 24, y - 10, 48, 14, 5); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.35)";
+    ctx.beginPath(); ctx.ellipse(x - 9, y - 24, 9, 5.5, -0.6, 0, Math.PI * 2); ctx.fill();
+    circle(x, y - 16, 7, "#263238");
+    circle(x, y - 16, 3.4, "#eceff1");
+    if (p.choosing) {
+      ctx.fillStyle = "#8fe8ff";
+      ctx.font = "900 17px 'Noto Sans TC', sans-serif";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      var bounce = Math.abs(Math.sin(now * 5)) * 5;
+      ctx.fillText("★", x, y - 52 - bounce);
+    }
+    // 名牌
+    var label = p.name + " Lv." + p.level;
+    ctx.font = "900 12px 'Noto Sans TC', sans-serif";
+    var tw = ctx.measureText(label).width + 16;
+    ctx.fillStyle = isMe ? "rgba(255,217,77,.94)" : "rgba(10,26,34,.78)";
+    roundRect(x - tw / 2, y + 30, tw, 19, 9); ctx.fill();
+    ctx.fillStyle = isMe ? "#4a2c00" : "#fff";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(label, x, y + 40);
+    if (!p.online) {
+      ctx.fillStyle = "rgba(255,157,138,.95)";
+      ctx.font = "900 11px 'Noto Sans TC', sans-serif";
+      ctx.fillText("斷線", x, y - 44);
+    }
+    // 隊友已選技能：砲台右側小圖示（自己的技能看右上角技能欄）
+    if (!isMe && p.skillCounts) {
+      var mateIds = Object.keys(p.skillCounts).filter(function (id) { return p.skillCounts[id] > 0 && skillById(id); });
+      mateIds.slice(0, 4).forEach(function (id, idx) {
+        var s = skillById(id);
+        var ix = x + 33, iy = y - 36 + idx * 19;
+        ctx.fillStyle = s.color;
+        roundRect(ix, iy, 16, 16, 4.5); ctx.fill();
+        ctx.strokeStyle = skillRarity(id).color; ctx.lineWidth = 1.6;
+        roundRect(ix, iy, 16, 16, 4.5); ctx.stroke();
+        ctx.fillStyle = "rgba(16,40,54,.92)";
+        ctx.font = "900 10px 'Noto Sans TC', sans-serif";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(s.name.charAt(0), ix + 8, iy + 8.5);
+        if (p.skillCounts[id] > 1) {
+          ctx.fillStyle = "#fff";
+          ctx.font = "900 8.5px 'Noto Sans TC', sans-serif";
+          ctx.fillText("×" + p.skillCounts[id], ix + 15, iy + 1);
+        }
+      });
+      if (mateIds.length > 4) {
+        ctx.fillStyle = "rgba(255,255,255,.92)";
+        ctx.font = "900 10px 'Noto Sans TC', sans-serif";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText("+" + (mateIds.length - 4), x + 41, y - 36 + 4 * 19 + 8);
+      }
+    }
+  }
+  function shade(hex, amt) {
+    var n = parseInt(hex.slice(1), 16);
+    var r = clamp((n >> 16) + amt, 0, 255), g = clamp(((n >> 8) & 255) + amt, 0, 255), b = clamp((n & 255) + amt, 0, 255);
+    return "rgb(" + r + "," + g + "," + b + ")";
+  }
+
+  function smoothPos(kind, id, x, y, dt) {
+    var key = kind + id;
+    var cur = renderPos[key];
+    if (!cur) { cur = renderPos[key] = { x: x, y: y }; return cur; }
+    var k = Math.min(1, dt * 18);
+    cur.x += (x - cur.x) * k;
+    cur.y += (y - cur.y) * k;
+    return cur;
+  }
+  function draw(now, dt) {
+    ctx.save();
+    if (shake > 0.2) ctx.translate(rand(-shake, shake) * 0.55, rand(-shake, shake) * 0.55);
+    drawBackground(now);
+    if (snap && screen === "game") {
+      var seen = {};
+      // 經驗光球
+      snap.orbs.forEach(function (o) {
+        var pos = smoothPos("o", o.id, o.x, o.y, dt);
+        seen["o" + o.id] = true;
+        circle(pos.x, pos.y, 6.5, "rgba(57,213,240,.30)");
+        circle(pos.x, pos.y, 4, "#6fe3ff");
+        circle(pos.x - 1.4, pos.y - 1.4, 1.6, "#ffffff");
+      });
+      // 怪物（由上而下畫，靠近防線的在上層）
+      var enemies = snap.enemies.slice().sort(function (a, b) { return a.y - b.y; });
+      enemies.forEach(function (e) {
+        var pos = (role === "guest") ? smoothPos("e", e.id, e.x, e.y, dt) : e;
+        seen["e" + e.id] = true;
+        drawEnemy(e, pos.x, pos.y, now);
+      });
+      // 子彈
+      snap.bullets.forEach(function (b) {
+        var pos = b;
+        if (role === "guest") {
+          var age = Math.min(0.09, (performance.now() - snapAt) / 1000);
+          pos = { x: b.x + b.vx * age, y: b.y + b.vy * age };
+        }
+        var c = COLORS[b.owner - 1] || "#ffd94d";
+        ctx.strokeStyle = c; ctx.lineWidth = b.r * 1.15; ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(pos.x - b.vx * 0.022, pos.y - b.vy * 0.022);
+        ctx.lineTo(pos.x, pos.y); ctx.stroke();
+        circle(pos.x, pos.y, b.r * 0.72, "#fff7d6");
+      });
+      // 砲台
+      snap.players.forEach(function (p) {
+        var pos = (role === "guest" && p.id !== myId) ? smoothPos("p", p.id, p.x, 0, dt) : p;
+        seen["p" + p.id] = true;
+        var drawP = p;
+        if (p.id === myId && screen === "game") {
+          // 自己的砲台本地預測，拖曳更跟手
+          drawP = Object.assign({}, p, { x: myRenderX });
+          drawTurret(drawP, myRenderX, now);
+        } else {
+          drawTurret(drawP, pos.x, now);
+        }
+      });
+      Object.keys(renderPos).forEach(function (k) { if (!seen[k]) delete renderPos[k]; });
+    }
+    // 特效層
+    ringsFx.forEach(function (r) {
+      ctx.strokeStyle = r.color;
+      ctx.globalAlpha = clamp(r.life / r.maxLife, 0, 1) * 0.85;
+      ctx.lineWidth = 4;
+      circle(r.x, r.y, r.r, null); ctx.stroke();
+      ctx.globalAlpha = 1;
+    });
+    boltsFx.forEach(function (b) {
+      ctx.strokeStyle = "#e3ccff"; ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.lineJoin = "round";
+      ctx.globalAlpha = clamp(b.life / 0.16, 0, 1);
+      ctx.beginPath();
+      b.pts.forEach(function (pt, i) { if (i === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y); });
+      ctx.stroke();
+      ctx.strokeStyle = "#9d6bff"; ctx.lineWidth = 1.4; ctx.stroke();
+      ctx.globalAlpha = 1;
+    });
+    particles.forEach(function (p) {
+      ctx.globalAlpha = clamp(p.life / p.maxLife, 0, 1);
+      circle(p.x, p.y, p.size, p.color);
+    });
+    ctx.globalAlpha = 1;
+    // 傷害數字最上層，細描邊
+    floaters.forEach(function (f) {
+      ctx.globalAlpha = clamp(f.life / 0.85, 0, 1);
+      ctx.font = "900 " + f.size + "px 'Noto Sans TC', sans-serif";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.lineWidth = 2.6; ctx.strokeStyle = "rgba(20,30,20,.72)"; ctx.lineJoin = "round";
+      ctx.strokeText(f.text, f.x, f.y);
+      ctx.fillStyle = f.color;
+      ctx.fillText(f.text, f.x, f.y);
+    });
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  /* ================= 輸入 ================= */
+  var myRenderX = W / 2;
+  function setMyTarget(x) {
+    myTargetX = clamp(x, LANE_L + 26, LANE_R - 26);
+    if (role === "host" || role === "solo") {
+      var p = simPlayer(myId);
+      if (p) p.targetX = myTargetX;
+    }
+  }
+  function canvasX(clientX) {
+    var rect = canvas.getBoundingClientRect();
+    return (clientX - rect.left) / rect.width * W;
+  }
+  var pointerDown = false;
+  canvas.addEventListener("pointerdown", function (e) {
+    ensureAudio();
+    if (screen !== "game") return;
+    pointerDown = true;
+    setMyTarget(canvasX(e.clientX));
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  canvas.addEventListener("pointermove", function (e) {
+    if (screen !== "game") return;
+    if (e.pointerType === "mouse" || pointerDown) setMyTarget(canvasX(e.clientX));
+  });
+  ["pointerup", "pointercancel"].forEach(function (ev) {
+    canvas.addEventListener(ev, function () { pointerDown = false; });
+  });
+  window.addEventListener("keydown", function (e) {
+    keys[e.code] = true;
+    if (screen === "game" && ["ArrowLeft", "ArrowRight", "Space"].indexOf(e.code) >= 0) e.preventDefault();
+    if (screen === "game" && ["Digit1", "Digit2", "Digit3"].indexOf(e.code) >= 0) {
+      var me = meView();
+      var idx = +e.code.slice(-1) - 1;
+      if (me && me.choosing && me.choices && me.choices[idx]) chooseSkill(me.choices[idx]);
+    }
+    if (screen === "game" && e.code === "KeyR" && !e.repeat) rerollSkill();
+  });
+  window.addEventListener("keyup", function (e) { keys[e.code] = false; });
+
+  el.btnFx.addEventListener("click", function () {
+    fxLevel = (fxLevel + 1) % 3;
+    el.btnFx.innerHTML = "特效<br>" + ["低", "中", "高"][fxLevel];
+    toast("特效強度：" + ["低", "中", "高"][fxLevel]);
+  });
+  el.btnSound.addEventListener("click", function () {
+    muted = !muted;
+    el.btnSound.innerHTML = "音效<br>" + (muted ? "關" : "開");
+    el.btnSound.setAttribute("aria-pressed", muted ? "false" : "true");
+    if (!muted) { ensureAudio(); sndPick(); }
+    toast(muted ? "音效已靜音" : "音效已開啟");
+  });
+  // 右上技能欄：點圖示展開/收起詳情
+  function skillBarClick(e) {
+    var closeBtn = e.target.closest ? e.target.closest("[data-close-detail]") : null;
+    if (closeBtn) {
+      skillDetailId = "";
+    } else {
+      var slot = e.target.closest ? e.target.closest("[data-skill]") : null;
+      if (!slot) return;
+      var id = slot.getAttribute("data-skill");
+      skillDetailId = skillDetailId === id ? "" : id;
+      ensureAudio(); sndPick();
+    }
+    hudCache.skills = "";
+    updateHudFromView();
+  }
+  el.skillBar.addEventListener("click", skillBarClick);
+  el.skillDetail.addEventListener("click", skillBarClick);
+  el.btnReroll.addEventListener("click", rerollSkill);
+  el.btnLeave.addEventListener("click", function () {
+    leaveToHome(role === "solo" ? "" : "已離開對局。");
+  });
+
+  /* ================= 主迴圈 ================= */
+  var lastT = performance.now();
+  function frame(nowMs) {
+    requestAnimationFrame(frame);
+    var dt = Math.min(0.05, (nowMs - lastT) / 1000);
+    lastT = nowMs;
+    var now = nowMs / 1000;
+    if (screen === "game") {
+      laneScroll = (laneScroll + dt * 26) % 64;
+      var keyDir = (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0);
+      if (keyDir !== 0) setMyTarget(myTargetX + keyDir * 400 * dt);
+      myRenderX += (myTargetX - myRenderX) * Math.min(1, dt * 16);
+      if (role === "host" || role === "solo") {
+        if (S) hostTick(dt);
+      } else if (role === "guest") {
+        // 客人送自己的砲台位置（節流）
+        if (netClients[0] && netClients[0].up && nowMs - lastMoveSent > 80 && Math.abs(myTargetX - lastMoveX) > 0.5) {
+          lastMoveSent = nowMs; lastMoveX = myTargetX;
+          guestSend({ t: "move", x: Math.round(myTargetX) });
+        }
+      }
+    }
+    updateFx(dt);
+    draw(now, dt);
+  }
+
+  /* ================= 啟動 ================= */
+  var params = new URLSearchParams(window.location.search);
+  var roomParam = (params.get("room") || "").trim().toUpperCase().slice(0, 6);
+  showHome(roomParam, roomParam ? "偵測到邀請房間 " + roomParam + "，自動加入中…" : "");
+  requestAnimationFrame(frame);
+  if (roomParam) joinRoom(roomParam); // 邀請連結自動加入
+
+  /* 除錯/驗證掛鉤（不影響遊玩） */
+  window.__td = {
+    state: function () {
+      return {
+        role: role, screen: screen, myId: myId, roomCode: roomCode, connecting: connecting,
+        net: { routesUp: routesUp(), guestRouteIdx: guestRouteIdx, reconnecting: reconnecting },
+        status: ($("statusLine") ? $("statusLine").textContent : ""),
+        players: lobbyPlayers.map(function (p) { return { id: p.id, name: p.name, online: p.online }; }),
+        snap: snap ? {
+          phase: snap.phase, wave: snap.wave, kills: snap.kills,
+          fenceHp: snap.fenceHp, fenceMax: snap.fenceMax,
+          enemies: snap.enemies.length,
+          bullets: snap.bullets.map(function (b) { return { owner: b.owner, x: b.x, y: b.y, vx: b.vx, vy: b.vy }; }),
+          players: snap.players.map(function (p) {
+            return { id: p.id, name: p.name, x: p.x, level: p.level, choosing: p.choosing, online: p.online, choices: p.choices, skillCounts: p.skillCounts };
+          })
+        } : null,
+        audio: { muted: muted, ctx: audioCtx ? audioCtx.state : "none", hitSndCount: hitSndCount },
+        skillBar: {
+          detail: skillDetailId,
+          slots: Array.prototype.map.call(el.skillBar.querySelectorAll(".skill-slot"), function (n) {
+            return { skill: n.getAttribute("data-skill"), badge: n.querySelector(".stack-badge") ? n.querySelector(".stack-badge").textContent : "" };
+          })
+        }
+      };
+    },
+    solo: function () { startSolo(); },
+    create: function () { createRoom(); },
+    join: function (code) { joinRoom(code); },
+    start: function () { if (role === "host") hostStartRun(); },
+    move: function (x) { setMyTarget(x); },
+    skill: function (id) { chooseSkill(id); },
+    reroll: function () { rerollSkill(); },
+    forceXp: function (n, id) {
+      if (S) { var p = simPlayer(id || myId); if (p) gainXp(p, n || 50); }
+    },
+    win: function () { if (S) endRun(true); },
+    setWaveTime: function (t) { if (S) S.time = t; },
+    damageFence: function (n) { if (S) { S.fenceHp -= (n || 9999); if (S.fenceHp <= 0) { S.fenceHp = 0; endRun(false); } } }
+  };
+})();
+</script>
+<div id="td-version" style="position:fixed;right:6px;bottom:4px;z-index:9999;font-size:10px;color:rgba(255,255,255,.45);pointer-events:none;font-family:sans-serif">v2026-12-22.1</div></body>
+</html>
