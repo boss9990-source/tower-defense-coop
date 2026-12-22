@@ -747,6 +747,39 @@
   }
   .save-actions { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 7px; margin-top: 8px; }
   .save-actions .ghost-btn { padding: 9px 5px; font-size: 13px; min-width: 0; }
+  /* 房間內換技能＋強化（大廳 / 結算） */
+  .prep-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+  .prep-btn {
+    min-height: 50px; padding: 10px 8px; border-radius: 999px;
+    border: 2px solid rgba(111,227,212,.65);
+    background: linear-gradient(180deg, rgba(30,127,140,.92), rgba(20,97,110,.92));
+    color: #eafffb; font-size: 15px; font-weight: 900; line-height: 1.3;
+    box-shadow: 0 4px 0 rgba(11,61,71,.9);
+  }
+  .prep-btn.alt {
+    border-color: rgba(255,217,77,.65); color: #fff7d6;
+    background: linear-gradient(180deg, rgba(146,96,20,.92), rgba(110,70,14,.92));
+    box-shadow: 0 4px 0 rgba(74,44,0,.9);
+  }
+  .prep-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,.6); }
+  .prep-btn:focus-visible, .equip-icons-btn:focus-visible { outline: 3px solid #ffd94d; outline-offset: 2px; }
+  .prep-btn .sub2 { display: block; font-size: 11px; font-weight: 800; opacity: .85; }
+  .equip-icons-btn {
+    flex: 0 0 auto; padding: 4px 5px; border-radius: 12px; cursor: pointer;
+    background: rgba(255,217,77,.08); border: 1.5px dashed rgba(255,217,77,.6);
+  }
+  .equip-icons-btn:active { transform: scale(.95); }
+  .prep-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+  .prep-sub { margin: 0 2px 9px; font-size: 12.5px; font-weight: 600; color: #b9d6c8; line-height: 1.55; }
+  .prep-foot { display: grid; gap: 8px; margin-top: 12px; }
+  .prep-foot .ghost-btn { width: 100%; }
+  .prep-status { min-height: 20px; margin-top: 9px; font-size: 13px; font-weight: 800; color: #8fe8ff; line-height: 1.5; }
+  .prep-status.err { color: #ff9d8a; }
+  .prep-sheet .meta-summary { margin-top: 0; }
+  .prep-back { margin-bottom: 9px; }
+  .player-row.result-row { flex-wrap: wrap; }
+  .player-row.result-row .player-main { flex: 1 1 128px; }
+  .player-row.result-row .tag { margin-left: auto; }
   @container (max-width: 430px) {
     .meta-panel { padding: 16px 12px; }
     .meta-rewards { grid-template-columns: repeat(5, minmax(0, 1fr)); }
@@ -1480,10 +1513,11 @@
     return myName;
   }
 
-  function equipGridHtml() {
+  function equipGridHtml(selected) {
+    var chosen = Array.isArray(selected) ? selected : myEquip;
     return ELEMENT_IDS.map(function (id) {
       var sk = skillById(id);
-      var sel = myEquip.indexOf(id) >= 0;
+      var sel = chosen.indexOf(id) >= 0;
       return '<button class="equip-card' + (sel ? " sel" : "") + '" type="button" data-equip="' + id + '"' +
         ' style="--accent:' + sk.color + '" aria-pressed="' + (sel ? "true" : "false") + '"' +
         ' aria-label="' + esc(sk.name) + "：" + esc(sk.short) + (sel ? "（已裝備，點按取消）" : "（點按裝備）") + '">' +
@@ -1562,7 +1596,7 @@
     "</div>";
   }
   function updateEquipUI() {
-    Array.prototype.forEach.call(document.querySelectorAll(".equip-card"), function (card) {
+    Array.prototype.forEach.call(document.querySelectorAll("#equipGrid .equip-card"), function (card) {
       var sk = skillById(card.getAttribute("data-equip"));
       var sel = myEquip.indexOf(sk.id) >= 0;
       card.classList.toggle("sel", sel);
@@ -1687,6 +1721,7 @@
     saveMeta();
   }
   function showMeta(prefillCode, note, keepScroll) {
+    closePrepModal();
     var oldScroll = keepScroll ? el.screen.scrollTop : 0;
     screen = "meta";
     el.hud.classList.remove("on");
@@ -1738,7 +1773,7 @@
           '<div class="status-line" id="saveStatus"></div>' +
         "</div>" +
         '<div class="stack"><button class="big-btn" id="btnMetaBack" type="button">返回首頁</button></div>' +
-        '<div class="version-line" style="text-align:center">v2026-12-22.8 · 難度分級＋無盡模式</div>' +
+        '<div class="version-line" style="text-align:center">v2026-12-22.9 · 房間內換技能＋強化</div>' +
       "</div>"
     );
     el.screen.scrollTop = oldScroll;
@@ -1876,7 +1911,291 @@
       }
     });
   }
+  /* ================= 房間內換技能＋強化（大廳 / 結算彈窗，不離房） =================
+     規則：
+     - 可開啟：合作大廳（房主/客人）、結算畫面（聯機/單人，含通關待結算）。
+     - 鎖定：對局進行中（phase=playing）不可開啟；房主按下開始的瞬間以
+       lobbyPlayers 快照鎖定裝備與強化，之後才送達的 prep 訊息房主忽略，
+       差異會在結算/回大廳時自動補同步，下一局生效。
+     - 換技能：草稿選滿 3 張才可確認；確認才寫入 myEquip + localStorage 並同步
+       隊友，取消/點背景不生效。
+     - 強化：即時扣錢存檔並同步等級概況給房主/隊友，開局套用最新等級。
+     - 通關結算換裝：下一局生效；進入無盡沿用本局裝備與強化（同局延續）。 */
+  var prepState = null; // {kind:"equip"|"meta", draft:[], detailId:"", note:"", noteErr:false}
+  var lastPrepSyncAt = 0;
+  function prepPhase() { return snap ? snap.phase : (S ? S.phase : "lobby"); }
+  function canPrep() {
+    if (prepPhase() === "playing") return false;
+    return screen === "lobby" || (screen === "game" && !!snap);
+  }
+  function prepContextNote() {
+    if (screen === "lobby") return "確認後隊友即時看到你的新組合，房主按下開始的瞬間鎖定，遊戲中不能再換。選擇會存回首頁設定。";
+    if (snap && snap.phase === "won") return "換技能與強化將於下一局生效；若進入無盡模式，將沿用本局的裝備與強化。選擇會存回首頁設定。";
+    return "換技能與強化將於下一局生效，開下一局時全隊同步套用。選擇會存回首頁設定。";
+  }
+  function lobbySig() {
+    return roomDifficulty + "#" + lobbyPlayers.map(function (p) {
+      return p.id + ":" + p.name + ":" + (p.online ? 1 : 0) + ":" +
+        sanitizeEquip(p.equip).join(",") + ":" + JSON.stringify(sanitizeMeta(p.meta));
+    }).join("|");
+  }
+  function refreshPrepUnderlying() {
+    if (screen === "lobby") showLobby();
+    else if (screen === "game" && snap && snap.phase !== "playing") {
+      endShownFor = "";
+      maybeShowEnd(true);
+    }
+  }
+  /* 把自己的裝備/強化同步出去：更新大廳名單、通知房主或廣播隊友、刷新底層畫面 */
+  function syncMyPrep() {
+    var me = lobbyPlayer(myId);
+    if (me) { me.equip = myEquip.slice(); me.meta = myMeta(); }
+    lastLobbySig = lobbySig();
+    if (role === "host") broadcastLobby();
+    else if (role === "guest") {
+      lastPrepSyncAt = Date.now();
+      guestSend({ t: "prep", equip: myEquip.slice(), meta: myMeta() });
+    }
+    refreshPrepUnderlying();
+  }
+  /* 客人補同步：房主名單上的自己與本機設定不一致時（例如換裝訊息在開局鎖定後才送達、
+     或斷線重連），在大廳/結算自動重送，讓下一局套用最新裝備與強化。 */
+  function maybeSyncPrepToHost() {
+    if (role !== "guest" || !canPrep()) return;
+    var me = lobbyPlayer(myId);
+    if (!me) return;
+    var equipSame = sanitizeEquip(me.equip).join(",") === myEquip.join(",");
+    var metaSame = JSON.stringify(sanitizeMeta(me.meta)) === JSON.stringify(myMeta());
+    if (equipSame && metaSame) return;
+    if (Date.now() - lastPrepSyncAt < 4000) return;
+    lastPrepSyncAt = Date.now();
+    guestSend({ t: "prep", equip: myEquip.slice(), meta: myMeta() });
+  }
+  function prepActionsHtml() {
+    return '<div class="prep-actions">' +
+      '<button class="prep-btn" type="button" data-prep-open="equip">換技能<span class="sub2">目前：' +
+        esc(myEquip.map(function (id) { return skillById(id).name.replace("彈頭", ""); }).join(" / ")) + "</span></button>" +
+      '<button class="prep-btn alt" type="button" data-prep-open="meta">技能卡強化<span class="sub2">錢錢 ' +
+        metaSave.money.toLocaleString("zh-TW") + " · 普攻 +" + metaPctText(basicAtkBonusForMeta(metaSave.upgrades)) + "%</span></button>" +
+    "</div>";
+  }
+  function equipIconsBtnHtml(p) {
+    return '<button class="equip-icons-btn" type="button" data-prep-open="equip" aria-label="你的裝備技能，點按換技能">' +
+      equipIconsHtml(p.equip, p.meta) + "</button>";
+  }
+  function bindPrepButtons() {
+    Array.prototype.forEach.call(document.querySelectorAll("[data-prep-open]"), function (btn) {
+      btn.addEventListener("click", function () {
+        ensureAudio(); sndPick();
+        openPrep(btn.getAttribute("data-prep-open"));
+      });
+    });
+  }
+  function ensurePrepModal() {
+    var modal = $("prepModal");
+    if (modal) return modal;
+    modal = document.createElement("div");
+    modal.className = "meta-modal";
+    modal.id = "prepModal";
+    modal.setAttribute("role", "dialog");
+    modal.setAttribute("aria-modal", "true");
+    modal.setAttribute("aria-label", "換技能與技能卡強化");
+    modal.innerHTML =
+      '<div class="meta-sheet prep-sheet">' +
+        '<div class="meta-sheet-top"><span class="t" id="prepTitle">換技能</span>' +
+        '<button class="meta-close" id="btnPrepClose" type="button">關閉 ✕</button></div>' +
+        '<div id="prepBody"></div>' +
+      "</div>";
+    $("stage").appendChild(modal);
+    modal.addEventListener("click", function (ev) {
+      if (ev.target === modal) { closePrepModal(); return; }
+      prepModalClick(ev);
+    });
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape" && modal.classList.contains("open")) closePrepModal();
+    });
+    return modal;
+  }
+  function openPrep(kind) {
+    if (!canPrep()) {
+      toast("對局進行中不能換技能或強化，結算後再調整。");
+      return;
+    }
+    prepState = { kind: kind === "meta" ? "meta" : "equip", draft: myEquip.slice(), detailId: "", note: "", noteErr: false };
+    var modal = ensurePrepModal();
+    renderPrep();
+    modal.classList.add("open");
+    var closeBtn = $("btnPrepClose");
+    if (closeBtn) closeBtn.focus();
+  }
+  function closePrepModal() {
+    var modal = $("prepModal");
+    if (modal) modal.classList.remove("open");
+    prepState = null;
+  }
+  function prepTabsHtml() {
+    var defs = [["equip", "換技能（9 選 3）"], ["meta", "技能卡強化"]];
+    return '<div class="prep-tabs" role="tablist" aria-label="換技能或強化">' + defs.map(function (d) {
+      var on = prepState.kind === d[0];
+      return '<button class="meta-tab' + (on ? " on" : "") + '" type="button" role="tab" data-prep-tab="' + d[0] +
+        '" aria-selected="' + (on ? "true" : "false") + '">' + d[1] + "</button>";
+    }).join("") + "</div>";
+  }
+  function prepMetaTabsHtml() {
+    var defs = [["all", "全部", 17], ["element", "屬性", ELEMENT_IDS.length], ["generic", "通用", META_GENERIC_IDS.length]];
+    return defs.map(function (d) {
+      var on = metaFilter === d[0];
+      return '<button class="meta-tab' + (on ? " on" : "") + '" type="button" role="tab" data-meta-filter="' + d[0] +
+        '" aria-selected="' + (on ? "true" : "false") + '">' + d[1] + '<span class="n">' + d[2] + " 張</span></button>";
+    }).join("");
+  }
+  function renderPrep() {
+    if (!prepState) return;
+    var title = $("prepTitle"), body = $("prepBody");
+    if (!title || !body) return;
+    title.textContent = prepState.kind === "meta" ? "技能卡強化（不離房）" : "換技能（不離房）";
+    var noteHtml = prepState.note
+      ? '<div class="prep-status' + (prepState.noteErr ? " err" : "") + '">' + esc(prepState.note) + "</div>"
+      : "";
+    if (prepState.kind === "equip") {
+      var draft = prepState.draft;
+      body.innerHTML = prepTabsHtml() +
+        '<p class="prep-sub">從 9 種屬性卡選 3 種裝備，升等時只有這 3 種會進你的卡池。' + esc(prepContextNote()) + "</p>" +
+        '<div class="equip-head"><span class="t">武器裝備 · 屬性技能卡</span><span class="c' +
+          (draft.length !== 3 ? " warn" : "") + '">已選 ' + draft.length + " / 3" +
+          (draft.length < 3 ? "，還差 " + (3 - draft.length) + " 種" : "") + "</span></div>" +
+        '<div class="equip-grid" id="prepEquipGrid">' + equipGridHtml(draft) + "</div>" +
+        noteHtml +
+        '<div class="prep-foot">' +
+          '<button class="big-btn btn-green" id="btnPrepConfirm" type="button"' + (draft.length !== 3 ? " disabled" : "") + ">確認換技能</button>" +
+          '<button class="ghost-btn" id="btnPrepCancel" type="button">取消（不更換）</button>' +
+        "</div>";
+      return;
+    }
+    if (prepState.detailId) {
+      body.innerHTML = prepTabsHtml() +
+        '<button class="ghost-btn prep-back" id="btnPrepMetaBack" type="button">← 返回強化格子</button>' +
+        metaCardHtml(prepState.detailId) + noteHtml;
+      return;
+    }
+    var ids = metaFilter === "element" ? ELEMENT_IDS
+      : metaFilter === "generic" ? META_GENERIC_IDS
+      : META_GENERIC_IDS.concat(ELEMENT_IDS);
+    body.innerHTML = prepTabsHtml() +
+      '<p class="prep-sub">點小圖看詳情與強化，強化後不離房、等級即時同步隊友。' + esc(prepContextNote()) + "</p>" +
+      metaSummaryHtml() +
+      '<div class="meta-tabs" role="tablist" aria-label="技能卡分類篩選">' + prepMetaTabsHtml() + "</div>" +
+      '<p class="meta-legend"><span class="dot" aria-hidden="true"></span>錢錢足夠可強化<span class="frame" aria-hidden="true"></span>已裝備的屬性卡</p>' +
+      '<div class="meta-grid">' + ids.map(metaTileHtml).join("") + "</div>" +
+      noteHtml;
+  }
+  function prepModalClick(ev) {
+    if (!prepState) return;
+    var t = ev.target;
+    function closest(sel) { return t.closest ? t.closest(sel) : null; }
+    if (closest("#btnPrepClose") || closest("#btnPrepCancel")) { sndPick(); closePrepModal(); return; }
+    var tab = closest("[data-prep-tab]");
+    if (tab) {
+      var kind = tab.getAttribute("data-prep-tab");
+      if (kind === prepState.kind) return;
+      ensureAudio(); sndPick();
+      prepState.kind = kind;
+      prepState.detailId = "";
+      prepState.note = ""; prepState.noteErr = false;
+      if (kind === "equip") prepState.draft = myEquip.slice();
+      renderPrep();
+      return;
+    }
+    if (prepState.kind === "equip") {
+      var card = closest("#prepEquipGrid .equip-card");
+      if (card) {
+        ensureAudio(); sndPick();
+        var id = card.getAttribute("data-equip");
+        var i = prepState.draft.indexOf(id);
+        if (i >= 0) prepState.draft.splice(i, 1);
+        else if (prepState.draft.length >= 3) {
+          prepState.note = "已選滿 3 種，先點掉一種已選的，再換新的。";
+          prepState.noteErr = true;
+          renderPrep();
+          return;
+        } else prepState.draft.push(id);
+        prepState.note = prepState.draft.length === 3
+          ? "已選滿：" + prepState.draft.map(function (x) { return skillById(x).name; }).join("、") + "。按「確認換技能」生效。"
+          : "還差 " + (3 - prepState.draft.length) + " 種，選滿 3 種才能確認。";
+        prepState.noteErr = prepState.draft.length !== 3;
+        renderPrep();
+        var again = document.querySelector('#prepEquipGrid [data-equip="' + id + '"]');
+        if (again) again.focus();
+        return;
+      }
+      if (closest("#btnPrepConfirm")) {
+        if (prepState.draft.length !== 3 || !canPrep()) return;
+        ensureAudio();
+        myEquip = prepState.draft.slice();
+        saveEquip();
+        var names = myEquip.map(function (x) { return skillById(x).name; }).join("、");
+        var inLobby = screen === "lobby";
+        syncMyPrep();
+        closePrepModal();
+        sndLevel();
+        toast("技能已更換：" + names + (inLobby
+          ? (role === "solo" ? "。" : "，隊友已同步看到。")
+          : "，下一局生效。"), 3600);
+        return;
+      }
+      return;
+    }
+    /* 強化頁 */
+    var filterBtn = closest("[data-meta-filter]");
+    if (filterBtn) {
+      var f = filterBtn.getAttribute("data-meta-filter");
+      if (f === metaFilter) return;
+      ensureAudio(); sndPick();
+      metaFilter = f;
+      renderPrep();
+      return;
+    }
+    if (closest("#btnPrepMetaBack")) {
+      ensureAudio(); sndPick();
+      prepState.detailId = "";
+      prepState.note = ""; prepState.noteErr = false;
+      renderPrep();
+      return;
+    }
+    var tile = closest("[data-meta-tile]");
+    if (tile) {
+      ensureAudio(); sndPick();
+      prepState.detailId = tile.getAttribute("data-meta-tile");
+      prepState.note = ""; prepState.noteErr = false;
+      renderPrep();
+      return;
+    }
+    var upBtn = closest("[data-meta-upgrade]");
+    if (upBtn && !upBtn.disabled) {
+      if (!canPrep()) return;
+      var upId = upBtn.getAttribute("data-meta-upgrade");
+      var lv = metaLvOf(metaSave.upgrades, upId);
+      var cost = metaUpgradeCost(lv);
+      if (cost === null || metaSave.money < cost) return;
+      ensureAudio();
+      metaSave.money -= cost;
+      metaSave.upgrades[upId] = lv + 1;
+      saveMeta();
+      sndLevel();
+      var sk = skillById(upId);
+      var noteText = sk.name + " 已強化至局外 Lv." + (lv + 1) + "，花費錢錢 " + cost +
+        "；目前普攻總加成 +" + metaPctText(basicAtkBonusForMeta(metaSave.upgrades)) + "%。" +
+        (screen === "lobby" ? "開局套用最新等級。" : "下一局套用最新等級。");
+      if ((lv + 1) % 4 === 0) noteText += " 特殊強化已解鎖：" + META_INFO[upId].specials[(lv + 1) / 4 - 1];
+      if (lv + 1 === META_MAX_LV) noteText += " 畢業獎勵已生效。";
+      prepState.note = noteText;
+      prepState.noteErr = false;
+      syncMyPrep();
+      renderPrep();
+    }
+  }
   function showHome(prefillCode, note, canRetryJoin) {
+    closePrepModal();
     role = "none"; screen = "home"; myId = 0; connecting = false;
     el.hud.classList.remove("on");
     el.dragHint.classList.remove("on");
@@ -1915,17 +2234,17 @@
           '<button class="ghost-btn" id="btnSolo" type="button">單人試玩（不聯機）</button>' +
         "</div>" +
         '<div class="howto">' +
-          '<div class="row"><span class="dot">1</span><span>房主建立房間後，把<b>房間碼</b>告訴朋友；朋友不用註冊，在這頁輸入房間碼即可加入（連線走雲端中繼，連不上會自動切換備援路線）。若開啟的連結帶有 <b>?room=房間碼</b>，會自動加入。</span></div>' +
+          '<div class="row"><span class="dot">1</span><span>房主建立房間後，把<b>房間碼</b>告訴朋友；朋友不用註冊，在這頁輸入房間碼即可加入（連線走雲端中繼，連不上會自動切換備援路線）。若開啟的連結帶有 <b>?room=房間碼</b>，會自動加入。進房後不用回首頁：在<b>大廳或結算畫面</b>就能換技能、強化技能卡，隊友即時看到，房主開始的瞬間鎖定。</span></div>' +
           '<div class="row"><span class="dot">2</span><span>砲台<b>直直往前射擊</b>，不會自動瞄準。拖曳畫面（或 ← → / A D）移動砲台，對準怪物站位才能命中；命中、暴擊與擊殺都有音效，可用右上「音效」開關靜音。</span></div>' +
           '<div class="row"><span class="dot">3</span><span>擊殺得<b>經驗</b>，每人獨立升等三選一技能：卡池是 8 張通用強化＋你裝備的 3 種屬性卡。不喜歡可按<b>洗牌</b>換一組（新三個不會跟上一組重複）；選技能只停自己的砲台，隊友繼續打。選過的技能會顯示在<b>右上角技能欄</b>，點圖示可看目前效果。</span></div>' +
           '<div class="row"><span class="dot">4</span><span>怪物碰到防線會攻擊<b>共享防線</b>，血量歸零全隊失敗。</span></div>' +
-          '<div class="row"><span class="dot">5</span><span>每局依到達波數獲得<b>錢錢</b>，普通通關 800、精英 1400、噩夢 2400。用錢錢在「技能卡強化」把 17 張卡升到 Lv.15；每升 4 級解鎖特殊強化，任何卡升級也會增加普攻攻擊力。</span></div>' +
+          '<div class="row"><span class="dot">5</span><span>每局依到達波數獲得<b>錢錢</b>，普通通關 800、精英 1400、噩夢 2400。用錢錢在「技能卡強化」把 17 張卡升到 Lv.15（首頁、大廳、結算畫面都能開）；每升 4 級解鎖特殊強化，任何卡升級也會增加普攻攻擊力。</span></div>' +
           '<div class="row"><span class="dot">6</span><span><b>難度與無盡</b>：普通通關解鎖精英、精英通關解鎖噩夢，房主在大廳選難度。通關 10 波後可選<b>進入無盡</b>，第 11 波起怪物持續變強、每 4 波 Boss，看全隊能守到第幾波；無盡每守滿一波 +120 錢錢（依難度倍率），結束時一次結算。</span></div>' +
         "</div>" +
-        '<div class="version-line">v2026-12-22.8 · 難度分級＋無盡模式</div>' +
+        '<div class="version-line">v2026-12-22.9 · 房間內換技能＋強化</div>' +
       "</div>"
     );
-    Array.prototype.forEach.call(document.querySelectorAll(".equip-card"), function (card) {
+    Array.prototype.forEach.call(document.querySelectorAll("#equipGrid .equip-card"), function (card) {
       card.addEventListener("click", function () { ensureAudio(); sndPick(); toggleEquip(card.getAttribute("data-equip")); });
     });
     bindDifficultyCards("home", function (idx) {
@@ -1966,7 +2285,7 @@
           '<span class="player-meta">' + esc(metaSummaryText(p.meta)) + " · 裝備強化 " +
             sanitizeEquip(p.equip).map(function (id) { return skillById(id).name.replace("彈頭", "") + " Lv." + metaLvOf(p.meta, id); }).join(" / ") +
           "</span></span>" +
-          equipIconsHtml(p.equip, p.meta) +
+          (p.id === myId ? equipIconsBtnHtml(p) : equipIconsHtml(p.equip, p.meta)) +
           (p.host ? '<span class="tag">房主</span>' : "") +
           (p.online === false ? '<span class="tag off">斷線</span>' : "") +
           "</div>";
@@ -1978,7 +2297,7 @@
     var n = lobbyPlayers.length;
     return '<div class="panel">' +
       "<h2>合作大廳</h2>" +
-      '<p class="sub">把房間碼告訴朋友，請他們在這頁輸入房間碼加入（2–4 人）。每人名字旁是他裝備的 3 種屬性卡，下方顯示局外強化概況。<br>連結帶 <b>?room=' + esc(roomCode) + "</b> 時會自動加入。</p>" +
+      '<p class="sub">把房間碼告訴朋友，請他們在這頁輸入房間碼加入（2–4 人）。每人名字旁是他裝備的 3 種屬性卡，下方顯示局外強化概況。<br>不用回首頁：點自己的裝備圖示或下方按鈕，就能在房間內換技能、強化技能卡，隊友即時看到；房主開始的瞬間鎖定。<br>連結帶 <b>?room=' + esc(roomCode) + "</b> 時會自動加入。</p>" +
       '<div class="room-code" id="roomCodeText">' + esc(roomCode) + "</div>" +
       '<button class="ghost-btn" id="btnCopyCode" type="button">複製房間碼</button>' +
       '<div class="equip-head"><span class="t">本局難度：' + difficultyOf(roomDifficulty).name + '</span><span class="c">' +
@@ -1987,6 +2306,7 @@
       '<p class="equip-sub">' + (isHost
         ? "只能選你已解鎖的難度（普通通關解鎖精英、精英通關解鎖噩夢）；隊友不用解鎖也能跟打，通關一樣解鎖下一檔。"
         : "房主選的難度全隊同步；你不用先解鎖也能跟打，通關一樣解鎖下一檔。") + "</p>" +
+      prepActionsHtml() +
       '<div class="player-list">' + rows + "</div>" +
       '<div class="status-line" id="statusLine">' +
         (isHost && hostNetNote ? esc(hostNetNote)
@@ -2005,6 +2325,7 @@
     el.hud.classList.remove("on");
     el.dragHint.classList.remove("on");
     openScreen(lobbyHtml());
+    bindPrepButtons();
     $("btnCopyCode").addEventListener("click", copyRoomCode);
     $("btnLeaveLobby").addEventListener("click", leaveToHome);
     var bs = $("btnStart");
@@ -2082,6 +2403,7 @@
     reconnecting = false;
   }
   function leaveToHome(note) {
+    closePrepModal();
     var claim = null;
     if (screen === "game" && snap && (snap.runId || currentRunId)) {
       claim = claimRewardForRun(snap.runId || currentRunId, snap.phase, snap.wave,
@@ -2270,6 +2592,22 @@
       hostApplySkill(id, String(msg.id || ""));
     } else if (msg.t === "reroll" && S) {
       hostRerollSkill(id);
+    } else if (msg.t === "prep") {
+      // 房間內換技能/強化同步：對局進行中一律忽略（開局瞬間已鎖定），
+      // 大廳與結算階段更新名單並廣播，下一局 hostStartRun 套用最新值。
+      if (S && S.phase === "playing") return;
+      var newEquip = sanitizeEquip(msg.equip);
+      var newMeta = sanitizeMeta(msg.meta);
+      var equipChanged = sanitizeEquip(lp.equip).join(",") !== newEquip.join(",");
+      var metaChanged = JSON.stringify(sanitizeMeta(lp.meta)) !== JSON.stringify(newMeta);
+      if (!equipChanged && !metaChanged) return;
+      lp.equip = newEquip; lp.meta = newMeta;
+      meta.equip = newEquip; meta.meta = newMeta;
+      broadcastLobby();
+      refreshPrepUnderlying();
+      if (equipChanged) {
+        toast(lp.name + " 已換技能：" + newEquip.map(function (x) { return skillById(x).name; }).join("、"), 3200);
+      }
     } else if (msg.t === "bye") {
       hostMarkOffline(id, true);
     }
@@ -2294,6 +2632,7 @@
     if (wasOffline || screen === "lobby") {
       broadcastLobby();
       if (screen === "lobby") { setHostNote(lp.name + " 已重新加入！目前 " + lobbyPlayers.length + " 人。"); showLobby(); }
+      else refreshPrepUnderlying();
     }
     if (wasOffline) toast(lp.name + " 重新連線了！");
     return true;
@@ -2359,6 +2698,7 @@
     broadcastLobby();
     toast(finalName + " 加入了房間（" + lobbyPlayers.length + " / 4 人）");
     if (screen === "lobby") { setHostNote(finalName + " 已加入！目前 " + lobbyPlayers.length + " 人，準備好就可以開始。"); showLobby(); }
+    else refreshPrepUnderlying();
   }
   function hostMarkOffline(id, voluntary) {
     var lp = lobbyPlayer(id);
@@ -2615,16 +2955,22 @@
     if (msg.t === "lobby" || msg.t === "hb") {
       lobbyPlayers = msg.players || lobbyPlayers;
       if (typeof msg.difficulty === "number") roomDifficulty = sanitizeDifficulty(msg.difficulty);
-      var sig = roomDifficulty + "#" + lobbyPlayers.map(function (p) {
-        return p.id + ":" + p.name + ":" + (p.online ? 1 : 0) + ":" + sanitizeEquip(p.equip).join(",") + ":" + metaTotalLevels(p.meta) + ":" + basicAtkBonusForMeta(p.meta);
-      }).join("|");
+      var sig = lobbySig();
       if (msg.phase === "lobby" && screen === "game" && snap && snap.phase !== "playing") {
         // 房主已結算回大廳：先把本局錢錢結算（通關待結算也在此領取），再回大廳
         claimRewardForRun(snap.runId || currentRunId, snap.phase, snap.wave, snap.difficulty, snap.endless);
         snap = null; endShownFor = "";
+        lastLobbySig = sig;
         showLobby();
+        if (prepState) renderPrep(); // 換裝彈窗還開著：更新為大廳情境說明，不強制關閉
         toast("房主已回大廳，本局錢錢已結算。");
       } else if (screen === "lobby" && sig !== lastLobbySig) { lastLobbySig = sig; showLobby(); }
+      else if (screen === "game" && snap && snap.phase !== "playing" && sig !== lastLobbySig) {
+        // 結算畫面即時反映隊友換技能/強化後的名單概況
+        lastLobbySig = sig;
+        refreshPrepUnderlying();
+      }
+      maybeSyncPrepToHost();
       updateHudFromView();
     } else if (msg.t === "start") {
       // 上一局若有待結算（通關後房主直接再來一局），先結算再進新局
@@ -2670,6 +3016,7 @@
   }
   function guestDisconnected() {
     if (role !== "guest") return;
+    closePrepModal();
     var inGame = screen === "game";
     openScreen(
       '<div class="panel">' +
@@ -2707,7 +3054,12 @@
   /* ================= 房主權威模擬 ================= */
   function slotX(id, count) { return W / 2 + (id - 1 - (count - 1) / 2) * 88; }
   function hostStartRun() {
+    closePrepModal();
     prevBestForRun = metaSave.bestEndlessWave || 0;
+    // 開局瞬間鎖定：自己以本機最新裝備/強化為準，隊友以名單上已同步的值為準；
+    // 之後送達的 prep 訊息會被忽略（見 hostOnGuestMessage），結算時自動補同步。
+    var meEntry = lobbyPlayer(myId);
+    if (meEntry) { meEntry.equip = myEquip.slice(); meEntry.meta = myMeta(); }
     var players = lobbyPlayers.map(function (p) {
       var np = newPlayer(p.id, p.name, p.equip, p.meta);
       np.online = p.online !== false;
@@ -2737,6 +3089,7 @@
      錢錢不先結算——通關獎勵與無盡獎勵在無盡結束時一次給齊。 */
   function enterEndless() {
     if (!S || S.phase !== "won" || (role !== "host" && role !== "solo")) return false;
+    closePrepModal();
     S.phase = "playing";
     S.endless = true;
     S.cleared = true;
@@ -2757,6 +3110,7 @@
     return true;
   }
   function enterGameScreen() {
+    closePrepModal();
     screen = "game";
     skillDetailId = ""; prevSkillCounts = null; skillFlashId = "";
     hudCache = {};
@@ -3855,7 +4209,7 @@
   }
 
   var lastEndProgress = {}; // runId+phase -> {newUnlock,newBest} 結算畫面顯示用
-  function maybeShowEnd() {
+  function maybeShowEnd(silent) {
     if (screen !== "game" || !snap || snap.phase === "playing") return;
     var key = (snap.runId || currentRunId || "run") + ":" + snap.phase + ":" + snap.kills + ":" + snap.wave;
     if (endShownFor === key) return;
@@ -3870,7 +4224,9 @@
     var progressKey = (snap.runId || currentRunId) + ":" + snap.phase;
     if (won) {
       // 通關先解鎖下一檔難度；錢錢延後結算，進入無盡時與無盡獎勵一次給齊
-      lastEndProgress[progressKey] = applyClearProgress(snap.difficulty, snap.wave, false);
+      if (!lastEndProgress[progressKey]) {
+        lastEndProgress[progressKey] = applyClearProgress(snap.difficulty, snap.wave, false);
+      }
       setPendingClaim(snap.runId || currentRunId, "won", snap.wave, snap.difficulty, false);
     } else {
       reward = claimRewardForRun(snap.runId || currentRunId, snap.phase, snap.wave, snap.difficulty, endless);
@@ -3886,10 +4242,17 @@
     var rows = snap.players.map(function (p) {
       var total = 0;
       Object.keys(p.skillCounts || {}).forEach(function (k) { total += p.skillCounts[k]; });
-      return '<div class="player-row"><span class="dot" style="background:' + COLORS[p.id - 1] + '"></span>' +
+      // 裝備/強化概況以大廳名單為準：結算換裝或強化後即時更新（下一局生效）
+      var lp = lobbyPlayer(p.id);
+      var rowEquip = lp ? lp.equip : p.equip;
+      var rowMeta = lp ? lp.meta : p.meta;
+      var rowPlayer = { id: p.id, equip: rowEquip, meta: rowMeta };
+      return '<div class="player-row result-row"><span class="dot" style="background:' + COLORS[p.id - 1] + '"></span>' +
         '<span class="player-main"><span class="nm">' + esc(p.name) + (p.id === myId ? "（你）" : "") + "</span>" +
-        '<span class="player-meta">' + esc(metaSummaryText(p.meta)) + "</span></span>" +
-        equipIconsHtml(p.equip, p.meta) +
+        '<span class="player-meta">' + esc(metaSummaryText(rowMeta)) + " · 裝備 " +
+          sanitizeEquip(rowEquip).map(function (id) { return skillById(id).name.replace("彈頭", "") + " Lv." + metaLvOf(rowMeta, id); }).join(" / ") +
+          "</span></span>" +
+        (p.id === myId ? equipIconsBtnHtml(rowPlayer) : equipIconsHtml(rowEquip, rowMeta)) +
         '<span class="tag">Lv.' + p.level + " · 擊殺 " + p.kills + " · 技能 ×" + total + "</span></div>";
     }).join("");
     var title = won ? "勝利！防線守住了" : endless ? "無盡結束" : "防線被攻破了";
@@ -3920,7 +4283,7 @@
           : "本局獲得錢錢 +" + reward.amount) +
         '<span class="small">' + detail + " · 目前總額 " + reward.total.toLocaleString("zh-TW") +
         " · 普攻總加成 +" + metaPctText(basicAtkBonusForMeta(metaSave.upgrades)) +
-        "% · 回首頁後可在「技能卡強化」使用</span></div>";
+        "% · 可直接在下方「技能卡強化」使用，不用回首頁</span></div>";
     }
     var unlockHtml = progress.newUnlock
       ? '<div class="unlock-line">新難度已解鎖：「' + progress.newUnlock + "」" +
@@ -3937,6 +4300,7 @@
         "</div>" +
         unlockHtml + rewardHtml +
         '<div class="player-list">' + rows + "</div>" +
+        prepActionsHtml() +
         '<div class="stack">' +
           (won && isHost
             ? '<button class="big-btn btn-green" id="btnEndless" type="button">進入無盡模式（第 11 波起）</button>'
@@ -3951,6 +4315,7 @@
         "</div>" +
       "</div>"
     );
+    bindPrepButtons();
     function settleWon() {
       return won ? claimRewardForRun(snap.runId || currentRunId, "won", snap.wave, snap.difficulty, false) : null;
     }
@@ -3978,7 +4343,8 @@
       var c = settleWon();
       leaveToHome(c && !c.already ? "通關錢錢 +" + c.amount + " 已結算，目前總額 " + c.total.toLocaleString("zh-TW") + "。" : "");
     });
-    if (won) sndLevel(); else tone(220, 0.5, "sawtooth", 0.06, 60);
+    if (!silent) { if (won) sndLevel(); else tone(220, 0.5, "sawtooth", 0.06, 60); }
+    maybeSyncPrepToHost();
   }
 
   /* ================= 本地特效 ================= */
@@ -4852,6 +5218,8 @@
         net: { routesUp: routesUp(), guestRouteIdx: guestRouteIdx, reconnecting: reconnecting },
         status: ($("statusLine") ? $("statusLine").textContent : ""),
         equip: myEquip.slice(),
+        prep: prepState ? { kind: prepState.kind, draft: prepState.draft.slice(), detailId: prepState.detailId,
+          open: !!($("prepModal") && $("prepModal").classList.contains("open")) } : null,
         meta: {
           money: metaSave.money, upgrades: sanitizeMeta(metaSave.upgrades),
           totalLevels: metaTotalLevels(metaSave.upgrades),
@@ -4896,11 +5264,14 @@
       myEquip = Array.isArray(ids) ? ids.filter(function (id, i) { return ELEMENT_IDS.indexOf(id) >= 0 && ids.indexOf(id) === i; }).slice(0, 3) : DEFAULT_EQUIP.slice();
       saveEquip();
       if (screen === "home") { var g = $("equipGrid"); if (g) g.innerHTML = equipGridHtml(); updateEquipUI();
-        Array.prototype.forEach.call(document.querySelectorAll(".equip-card"), function (card) {
+        Array.prototype.forEach.call(document.querySelectorAll("#equipGrid .equip-card"), function (card) {
           card.addEventListener("click", function () { ensureAudio(); sndPick(); toggleEquip(card.getAttribute("data-equip")); });
         }); }
       return myEquip.slice();
     },
+    openPrep: function (kind) { openPrep(kind); return prepState ? prepState.kind : null; },
+    closePrep: function () { closePrepModal(); },
+    syncPrep: function () { syncMyPrep(); },
     pool: function (id) {
       var p = simPlayer(id || myId);
       return p ? skillPool(p).map(function (x) { return x.id; }) : null;
