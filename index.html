@@ -1773,7 +1773,7 @@
           '<div class="status-line" id="saveStatus"></div>' +
         "</div>" +
         '<div class="stack"><button class="big-btn" id="btnMetaBack" type="button">返回首頁</button></div>' +
-        '<div class="version-line" style="text-align:center">v2026-12-22.9 · 房間內換技能＋強化</div>' +
+        '<div class="version-line" style="text-align:center">v2026-12-23.1 · 血條數字最上層</div>' +
       "</div>"
     );
     el.screen.scrollTop = oldScroll;
@@ -2241,7 +2241,7 @@
           '<div class="row"><span class="dot">5</span><span>每局依到達波數獲得<b>錢錢</b>，普通通關 800、精英 1400、噩夢 2400。用錢錢在「技能卡強化」把 17 張卡升到 Lv.15（首頁、大廳、結算畫面都能開）；每升 4 級解鎖特殊強化，任何卡升級也會增加普攻攻擊力。</span></div>' +
           '<div class="row"><span class="dot">6</span><span><b>難度與無盡</b>：普通通關解鎖精英、精英通關解鎖噩夢，房主在大廳選難度。通關 10 波後可選<b>進入無盡</b>，第 11 波起怪物持續變強、每 4 波 Boss，看全隊能守到第幾波；無盡每守滿一波 +120 錢錢（依難度倍率），結束時一次結算。</span></div>' +
         "</div>" +
-        '<div class="version-line">v2026-12-22.9 · 房間內換技能＋強化</div>' +
+        '<div class="version-line">v2026-12-23.1 · 血條數字最上層</div>' +
       "</div>"
     );
     Array.prototype.forEach.call(document.querySelectorAll("#equipGrid .equip-card"), function (card) {
@@ -4815,7 +4815,11 @@
       circle(x + e.r * 0.66, yy - e.r * 0.3 - bub, 3.4, "rgba(132,204,22,.9)");
       circle(x + e.r * 0.3, yy - e.r * 0.92 + bub * 0.6, 2.8, "rgba(217,249,157,.95)");
     }
-    // 血條
+  }
+
+  // 血條獨立成最上層繪製（在所有特效之後），任何特效不遮血條
+  function drawEnemyHpBar(e, x, y, now) {
+    var yy = y + Math.sin(now * 6 + e.seed) * 2.2;
     var bw = Math.max(38, e.r * 1.9), pct = clamp(e.hp / e.maxHp, 0, 1);
     if (pct < 1) {
       var bx = x - bw / 2, by = yy - e.r - (e.type === "boss" ? 30 : 15);
@@ -4945,6 +4949,7 @@
     ctx.save();
     if (shake > 0.2) ctx.translate(rand(-shake, shake) * 0.55, rand(-shake, shake) * 0.55);
     drawBackground(now);
+    var hpBars = [];
     if (snap && screen === "game") {
       var seen = {};
       // 經驗光球
@@ -4977,6 +4982,7 @@
         var pos = (role === "guest") ? smoothPos("e", e.id, e.x, e.y, dt) : e;
         seen["e" + e.id] = true;
         drawEnemy(e, pos.x, pos.y, now);
+        hpBars.push({ e: e, x: pos.x, y: pos.y });
       });
       // 子彈（顏色依持有者已啟動的屬性，多屬性時不同子彈輪流呈現各屬性色）
       var elemColors = {};
@@ -5079,6 +5085,8 @@
       circle(p.x, p.y, p.size, p.color);
     });
     ctx.globalAlpha = 1;
+    // 怪物血條在所有特效之上，任何特效不遮血條
+    hpBars.forEach(function (h) { drawEnemyHpBar(h.e, h.x, h.y, now); });
     // 傷害數字最上層，細描邊
     floaters.forEach(function (f) {
       ctx.globalAlpha = clamp(f.life / 0.85, 0, 1);
