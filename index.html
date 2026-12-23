@@ -292,11 +292,12 @@
   .fence-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
   .fence-top .lab { font-size: 12px; font-weight: 900; color: #ffe9b0; white-space: nowrap; }
   .fence-top .val { font-size: 12px; font-weight: 800; color: #fff; white-space: nowrap; }
+  .fence-top .val .shield-num { color: #63c7ff; font-weight: 900; }
   .bar { position: relative; margin-top: 4px; height: 12px; border-radius: 999px; background: rgba(255,255,255,.16); border: 1px solid rgba(0,0,0,.35); overflow: hidden; }
   .bar > div { height: 100%; width: 100%; border-radius: 999px; transition: width .2s ease; }
   #fenceFill { background: linear-gradient(90deg, #57d977, #b7f26d); }
   #fenceFill.low { background: linear-gradient(90deg, #ff6b4a, #ffb03a); }
-  #shieldFill { position: absolute; left: 0; top: 0; width: 0%; background: repeating-linear-gradient(115deg, rgba(125,211,252,.95) 0 7px, rgba(224,242,254,.95) 7px 12px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.65); }
+  #shieldFill { position: absolute; left: 0; top: 0; width: 0%; background: linear-gradient(90deg, #38bdf8, #2563eb); box-shadow: inset 0 0 0 1px rgba(186,230,253,.8); transition: left .2s ease, width .2s ease; }
   .icon-btn {
     pointer-events: auto; flex: 0 0 auto; width: 42px; min-height: 42px;
     display: grid; place-items: center; border-radius: 12px;
@@ -1040,13 +1041,15 @@
       desc: function (p) {
         var cur = (p.skillCounts && p.skillCounts.repair) || p.repairLv || 0;
         return cur === 0
-          ? "被動：每 " + REPAIR_CD + " 秒自動修復共享防線 " + metaPctText(repairPct(1) * metaFactor(p, "repair")) + "% 血量（冷卻完成且防線受傷時觸發，滿血不浪費）"
-          : "緊急修復升級：每 " + REPAIR_CD + " 秒自動修復量 " + metaPctText(repairPct(cur) * metaFactor(p, "repair")) + "% → " + metaPctText(repairPct(cur + 1) * metaFactor(p, "repair")) + "%（目前 Lv." + cur + "）";
+          ? "選到立刻修復共享防線 " + metaPctText(repairPct(1) * metaFactor(p, "repair")) + "% 血量，之後每 " + REPAIR_CD + " 秒自動修復（滿血不浪費）"
+          : "緊急修復升級：選到立刻修復 " + metaPctText(repairPct(cur + 1) * metaFactor(p, "repair")) + "%，之後每 " + REPAIR_CD + " 秒修復量 " + metaPctText(repairPct(cur) * metaFactor(p, "repair")) + "% → " + metaPctText(repairPct(cur + 1) * metaFactor(p, "repair")) + "%（目前 Lv." + cur + "）";
       },
       apply: function (p) {
         var next = ((p.skillCounts && p.skillCounts.repair) || 0) + 1;
         p.repairLv = next;
-        if (next === 1) p.repairCd = REPAIR_CD; // 首次選到開始冷卻；升級不重置冷卻
+        // 選到當下無視冷卻立刻發動一次恢復（首次與升級都觸發），之後冷卻正常循環；
+        // 滿血不浪費等細節見 triggerEmergencyRepair。
+        triggerEmergencyRepair(p, true);
       } },
     { id: "armor", name: "防線加固", icon: "shield", color: "#b8c9d9", weight: 7, max: 5,
       desc: function (p, S) { var pct = 40 * metaFactor(p, "armor"); return "共享防線血量上限 +" + pct.toFixed(pct % 1 ? 1 : 0) + "%" + (S && S.fenceMax ? "（" + S.fenceMax + " → " + (S.fenceMax + Math.round(S.fenceMax * pct / 100)) + "）" : "") + "，並修復增加的部分"; },
@@ -1212,7 +1215,7 @@
       rows: ["每擊殺 1 隻回復防線 2 點", "每殺回復 3 點", "每殺回復 4 點", "每殺回復 5 點", "每殺回復 6 點"] },
     crit: { base: "提升暴擊率，暴擊造成 2 倍傷害（初始暴擊率 5%）。",
       rows: ["暴擊率 +18%（5% → 23%）", "再 +18%（→ 41%）", "再 +18%（→ 59%）", "再 +18%（→ 77%）", "再 +18%（→ 90% 上限）"] },
-    repair: { base: "被動：冷卻完成且防線受傷時，自動修復共享防線，滿血不浪費（冷卻固定 20 秒）。",
+    repair: { base: "選到當下無視冷卻立刻修復一次，之後每 20 秒自動修復共享防線；滿血不浪費（溢出依局外特殊轉護盾）。",
       rows: ["每 20 秒修復防線上限 10%", "每 20 秒修復 15%", "每 20 秒修復 20%", "每 20 秒修復 25%", "每 20 秒修復 30%"] },
     armor: { base: "提升共享防線血量上限，並立即修復增加的部分，全隊共享，每層複利疊乘。",
       rows: ["防線上限 +40%（累計約 ×1.40）並修復增加部分", "再 +40%（累計約 ×1.96）", "再 +40%（累計約 ×2.74）", "再 +40%（累計約 ×3.84）", "再 +40%（累計約 ×5.38）"] },
@@ -1848,7 +1851,7 @@
           '<div class="status-line" id="saveStatus"></div>' +
         "</div>" +
         '<div class="stack"><button class="big-btn" id="btnMetaBack" type="button">返回首頁</button></div>' +
-        '<div class="version-line" style="text-align:center">v2026-12-23.4 · 選卡簡短版</div>' +
+        '<div class="version-line" style="text-align:center">v2026-12-23.5 · 緊急修復即時發動＋護盾藍字</div>' +
       "</div>"
     );
     el.screen.scrollTop = oldScroll;
@@ -2316,7 +2319,7 @@
           '<div class="row"><span class="dot">5</span><span>每局依到達波數獲得<b>錢錢</b>，普通通關 800、精英 1400、噩夢 2400。用錢錢在「技能卡強化」把 17 張卡升到 Lv.15（首頁、大廳、結算畫面都能開）；每升 4 級解鎖特殊強化，任何卡升級也會增加普攻攻擊力。</span></div>' +
           '<div class="row"><span class="dot">6</span><span><b>難度與無盡</b>：普通通關解鎖精英、精英通關解鎖噩夢，房主在大廳選難度。通關 10 波後可選<b>進入無盡</b>，第 11 波起怪物持續變強、每 4 波 Boss，看全隊能守到第幾波；無盡每守滿一波 +120 錢錢（依難度倍率），結束時一次結算。</span></div>' +
         "</div>" +
-        '<div class="version-line">v2026-12-23.4 · 選卡簡短版</div>' +
+        '<div class="version-line">v2026-12-23.5 · 緊急修復即時發動＋護盾藍字</div>' +
       "</div>"
     );
     Array.prototype.forEach.call(document.querySelectorAll("#equipGrid .equip-card"), function (card) {
@@ -3327,7 +3330,7 @@
     p.skillCounts[s.id] = (p.skillCounts[s.id] || 0) + 1;
     p.pending = Math.max(0, p.pending - 1);
     pushFx({ k: "floater", x: p.x, y: TURRET_ROWS[p.id - 1] - 80, text: s.name + "！", color: COLORS[p.id - 1], size: 18 });
-    if (s.id === "armor") pushFx({ k: "heal" }); // 緊急修復改冷卻被動，選到當下不立刻修復
+    if (s.id === "armor") pushFx({ k: "heal" }); // 緊急修復的選到即時修復在 apply 內觸發並自帶 heal 特效
     if (p.pending > 0) {
       p.choices = pickChoices(p); // 還在選技能狀態，換下一組三選一
     } else {
@@ -3349,6 +3352,31 @@
     var overflow = Math.max(0, amount - healed);
     var shield = overflowToShield && overflow > 0 ? addFenceShield(overflow) : 0;
     return { healed: healed, shield: shield, overflow: overflow };
+  }
+  /* 緊急修復觸發（選到即時發動與冷卻完成自動觸發共用）：
+     - fromPick=true（選到/升級當下）：無視目前冷卻立刻修復一次，觸發後冷卻重算 20 秒。
+     - 滿血（缺血 < 1）不浪費：一般冷卻觸發不發動、保持就緒等受傷；
+       選到當下若有局外 Lv.12 溢出轉護盾，溢出全數轉護盾照常發動（護盾也滿時同樣保持就緒），
+       沒有轉護盾則保持就緒（repairCd=0），防線一受傷立刻補上，不吃掉這次選卡的恢復。
+     - 局外 Lv.4：額外獲得實際修復量 25% 護盾；Lv.12：溢出轉護盾（見 healFence）。 */
+  function triggerEmergencyRepair(p, fromPick) {
+    if (!S || !p || !p.repairLv || S.fenceHp <= 0) return false;
+    var missing = S.fenceMax - S.fenceHp;
+    var overflowToShield = hasMeta(p, "repair", 12);
+    if (missing < 1) {
+      var shieldRoom = S.fenceMax * 0.25 - (S.fenceShield || 0);
+      if (!fromPick || !overflowToShield || shieldRoom < 1) {
+        if (fromPick) p.repairCd = 0; // 滿血不浪費：保持就緒，受傷後立刻觸發
+        return false;
+      }
+    }
+    var rawHeal = S.fenceMax * repairPct(p.repairLv) / 100 * metaFactor(p, "repair");
+    var repairRes = healFence(rawHeal, overflowToShield);
+    var shieldGain = repairRes.shield;
+    if (hasMeta(p, "repair", 4)) shieldGain += addFenceShield(repairRes.healed * 0.25);
+    p.repairCd = REPAIR_CD;
+    pushFx({ k: "heal", amt: Math.round(repairRes.healed), shield: Math.round(shieldGain), x: clamp(p.x, 70, W - 70), name: p.name });
+    return true;
   }
   function damageFence(amount, x, isBoss) {
     if (!S || S.phase !== "playing" || !(amount > 0)) return false;
@@ -3822,21 +3850,14 @@
       }
     }
 
-    // 緊急修復（冷卻型被動）：每位選了的玩家各自冷卻 20 秒，
-    // 冷卻完成且防線有損傷（缺血 >= 1）時自動觸發；滿血時保持就緒不浪費，
-    // 等受傷後立刻觸發。選技能中也照常計時/觸發。
+    // 緊急修復（冷卻型被動）：選到當下先無視冷卻立刻修復一次（見 apply），
+    // 之後每位選了的玩家各自冷卻 20 秒，冷卻完成且防線有損傷（缺血 >= 1）時自動觸發；
+    // 滿血時保持就緒不浪費，等受傷後立刻觸發。選技能中也照常計時/觸發。
     S.players.forEach(function (p) {
       if (!p.repairLv) return;
       var cdSpeed = hasMeta(p, "repair", 8) && S.fenceHp < S.fenceMax * 0.35 ? 2 : 1;
       if (p.repairCd > 0) p.repairCd = Math.max(0, p.repairCd - dt * cdSpeed);
-      if (p.repairCd <= 0 && S.fenceHp > 0 && S.fenceMax - S.fenceHp >= 1) {
-        var rawHeal = S.fenceMax * repairPct(p.repairLv) / 100 * metaFactor(p, "repair");
-        var repairRes = healFence(rawHeal, hasMeta(p, "repair", 12));
-        var shieldGain = repairRes.shield;
-        if (hasMeta(p, "repair", 4)) shieldGain += addFenceShield(repairRes.healed * 0.25);
-        p.repairCd = REPAIR_CD;
-        pushFx({ k: "heal", amt: Math.round(repairRes.healed), shield: Math.round(shieldGain), x: clamp(p.x, 70, W - 70), name: p.name });
-      }
+      if (p.repairCd <= 0) triggerEmergencyRepair(p, false);
     });
 
     // 玩家砲台：砲管永遠朝正前方，持續直射（選技能時只停自己的砲台）
@@ -4129,14 +4150,25 @@
     var roomTxt = (role === "solo" ? "單人試玩" : "房間 " + roomCode) + " · " +
       difficultyOf(snap.difficulty).name + " · " + snap.players.length + " 人";
     if (hudCache.room !== roomTxt) { hudCache.room = roomTxt; el.hudRoom.textContent = roomTxt; }
-    var fenceTxt = Math.max(0, snap.fenceHp) + " / " + snap.fenceMax +
-      ((snap.fenceShield || 0) > 0 ? " · 護盾 " + Math.ceil(snap.fenceShield) : "");
+    // 有護盾時數字顯示「生命＋護盾 / 上限」，護盾數字藍色；血條藍段接在生命段後面。
+    // 快照來自聯機房主廣播，進 innerHTML 前所有數值一律強制轉數字，避免惡意房主注入標記。
+    var fenceMaxNum = Math.max(1, Math.round(Number(snap.fenceMax) || 0));
+    var fenceHpNum = Math.max(0, Math.round(Number(snap.fenceHp) || 0));
+    var shieldNum = Math.max(0, Math.ceil(Number(snap.fenceShield) || 0));
+    var fenceTxt = fenceHpNum +
+      (shieldNum > 0 ? '<span class="shield-num">+' + shieldNum + "</span>" : "") +
+      " / " + fenceMaxNum;
     if (hudCache.fence !== fenceTxt) {
-      hudCache.fence = fenceTxt; el.hudFence.textContent = fenceTxt;
-      var pct = clamp(snap.fenceHp / snap.fenceMax * 100, 0, 100);
+      hudCache.fence = fenceTxt; el.hudFence.innerHTML = fenceTxt;
+      var pct = clamp(fenceHpNum / fenceMaxNum * 100, 0, 100);
       el.fenceFill.style.width = pct + "%";
       el.fenceFill.classList.toggle("low", pct < 32);
-      if (el.shieldFill) el.shieldFill.style.width = clamp((snap.fenceShield || 0) / snap.fenceMax * 100, 0, 100) + "%";
+      if (el.shieldFill) {
+        var shieldPct = clamp(shieldNum / fenceMaxNum * 100, 0, 100);
+        // 藍段接在生命段尾端往後長；生命＋護盾超過整條時往回疊，確保護盾段完整可見
+        el.shieldFill.style.left = Math.min(pct, 100 - shieldPct) + "%";
+        el.shieldFill.style.width = shieldPct + "%";
+      }
     }
     var chips = snap.players.map(function (p) {
       return p.id + ":" + p.name + ":" + p.level + ":" + (p.online ? 1 : 0) + ":" + (p.choosing ? 1 : 0);
@@ -4183,7 +4215,7 @@
       case "crit": return "目前暴擊率 " + Math.round(me.crit * 100) + "%" + (hasMeta(me, "crit", 8) ? "（含局外 Lv.8 初始 +15%）" : "") + "，暴擊造成 " + critDamageMul(me).toFixed(2).replace(/0$/, "") + " 倍傷害並有專屬音效。" + (hasMeta(me, "crit", 12) ? "局外 Lv.12：你造成的所有傷害都能暴擊（普攻、爆炸、閃電鏈、潮汐、大地震波、燃燒、毒傷、毒爆、爆燃等；只適用自己的傷害，不含隊友）。" : "");
       case "repair": {
         var rLv = me.repairLv || count, rCd = me.repairCd || 0;
-        return "緊急修復 Lv." + rLv + "：每 " + REPAIR_CD + " 秒自動修復共享防線 " + metaPctText(repairPct(rLv) * metaFactor(me, "repair")) + "% 血量。" +
+        return "緊急修復 Lv." + rLv + "：選到立刻修復一次，之後每 " + REPAIR_CD + " 秒自動修復共享防線 " + metaPctText(repairPct(rLv) * metaFactor(me, "repair")) + "% 血量。" +
           (rCd > 0 ? "冷卻剩餘約 " + Math.ceil(rCd) + " 秒。" : "冷卻已完成，防線受傷時立即觸發（滿血不浪費）。");
       }
       case "armor": return "共享防線血量上限目前 " + (snap ? snap.fenceMax : "—") + (snap && snap.fenceShield ? "，護盾 " + Math.ceil(snap.fenceShield) : "") + "，已加固 " + count + " / 5 層（每層上限 +" + metaPctText(40 * metaFactor(me, "armor")) + "% 並修復增加的部分）。";
