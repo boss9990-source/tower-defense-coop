@@ -1005,11 +1005,11 @@
     { id: "chain", name: "閃電鏈", icon: "chain", color: "#c9a7ff", weight: 6, max: 5, element: true, short: "命中必定跳電連鎖",
       desc: function (p) { return "你的子彈命中必定放出閃電，跳擊附近最多 " + (p.chainLv + 1 + (hasMeta(p, "chain", 12) ? 2 : 0)) + " 隻怪物" + (p.chainLv > 0 ? "（目前 Lv." + p.chainLv + "，跳擊傷害一併提升）" : ""); },
       apply: function (p) { p.chainLv += 1; } },
-    { id: "flame", name: "烈焰彈頭", icon: "flame", color: "#ff6b35", weight: 7, max: 5, element: true, short: "命中燃燒扣血",
-      desc: function (p) { return p.flameLv === 0 ? "你的子彈命中會點燃怪物，持續燃燒扣血" : "燃燒傷害與時間提升（目前 Lv." + p.flameLv + "）"; },
+    { id: "flame", name: "烈焰彈頭", icon: "flame", color: "#ff6b35", weight: 7, max: 5, element: true, short: "疊層燃燒＋死亡爆燃",
+      desc: function (p) { var lv = p.flameLv + 1; return "命中疊加燃燒（最多 " + flameMaxStacks(lv) + " 層、重複命中刷新），每層每秒造成攻擊力 " + Math.round(flamePerStackPct(lv) * metaFactor(p, "flame") * 100) + "% 傷害；燃燒中的怪物死亡時爆燃，對周圍造成攻擊力 " + Math.round(flameCombustionPct(lv) * metaFactor(p, "flame") * 100) + "% 傷害並點燃牠們 " + (hasMeta(p, "flame", 4) ? 3 : 2) + " 層，清群連鎖" + (p.flameLv > 0 ? "（目前 Lv." + p.flameLv + "）" : ""); },
       apply: function (p) { p.flameLv += 1; } },
-    { id: "poison", name: "劇毒彈頭", icon: "skull", color: "#a3e635", weight: 6, max: 5, element: true, short: "疊毒越疊越痛",
-      desc: function (p) { return p.poisonLv === 0 ? "你的子彈命中會疊加劇毒，層數越高扣血越快，專溶高血量怪物" : "劇毒每層傷害與可疊層數提升（目前 Lv." + p.poisonLv + "）"; },
+    { id: "poison", name: "劇毒彈頭", icon: "skull", color: "#a3e635", weight: 6, max: 5, element: true, short: "最大生命%毒傷＋疊滿毒爆",
+      desc: function (p) { var lv = p.poisonLv + 1; return "命中疊毒（最多 " + (4 + lv + (hasMeta(p, "poison", 8) ? 3 : 0)) + " 層），每層每秒造成怪物最大生命 " + metaPctText(poisonPerStackPct(lv) * metaFactor(p, "poison") * 100) + "% 傷害（Boss 有上限），專溶高血量怪物；疊滿觸發毒爆，造成最大生命 " + metaPctText(poisonBurstPct(lv) * metaFactor(p, "poison") * 100) + "% 傷害並濺射周圍，毒層減半" + (p.poisonLv > 0 ? "（目前 Lv." + p.poisonLv + "）" : ""); },
       apply: function (p) { p.poisonLv += 1; } },
     { id: "gale", name: "疾風彈頭", icon: "wind", color: "#2dd4bf", weight: 7, max: 5, element: true, short: "彈速提升＋連射",
       desc: function (p) { return p.galeLv === 0 ? "你的子彈飛行速度提升，命中時有機率額外射出一發" : "子彈更快、額外射擊機率提升（目前 Lv." + p.galeLv + "）"; },
@@ -1026,7 +1026,7 @@
         : "擊殺回復量提升至 " + holyHealAmt(p.holyLv + 1, p).toFixed(2).replace(/\.00$/, "") + " 點（目前 Lv." + p.holyLv + " 回 " + holyHealAmt(p.holyLv, p).toFixed(2).replace(/\.00$/, "") + " 點，不增加傷害）"; },
       apply: function (p) { p.holyLv += 1; } },
     { id: "crit", name: "致命瞄準", icon: "target", color: "#ff8fb3", weight: 8, max: 5,
-      desc: function (p) { return "你的暴擊率 +18%，暴擊造成 " + critDamageMul(p).toFixed(2).replace(/0$/, "") + " 倍傷害（目前 " + Math.round(p.crit * 100) + "% → " + Math.round(Math.min(0.9, p.crit + 0.18) * 100) + "%）"; },
+      desc: function (p) { return "你的暴擊率 +18%，暴擊造成 " + critDamageMul(p).toFixed(2).replace(/0$/, "") + " 倍傷害（目前 " + Math.round(p.crit * 100) + "% → " + Math.round(Math.min(0.9, p.crit + 0.18) * 100) + "%）" + (hasMeta(p, "crit", 12) ? "；你造成的所有傷害都能暴擊（只適用自己的傷害，不含隊友）" : ""); },
       apply: function (p) { p.crit = Math.min(0.9, p.crit + 0.18); } },
     { id: "repair", name: "緊急修復", icon: "heart", color: "#8fe388", weight: 8, max: 5,
       desc: function (p) {
@@ -1116,8 +1116,8 @@
       effect: function (lv) { return "穿透後命中的子彈傷害 +" + metaPctText((metaFactorForLv(lv) - 1) * 100) + "%"; },
       specials: ["每次穿透命中使該子彈後續傷害 +8%，最多 +40%", "穿透命中第 3 隻起引發小震波，造成 20% 攻擊力範圍傷害", "擁有穿透彈頭時，穿透次數額外 +2"] },
     crit: { per: "暴擊傷害 +0.05 倍（由 2 倍往上加）",
-      effect: function (lv) { return "擁有致命瞄準時，暴擊傷害為 " + (2 + lv * 0.05 + (lv >= 15 ? 0.2 : 0)).toFixed(2).replace(/0$/, "") + " 倍"; },
-      specials: ["暴擊使目標易傷 5 秒，受到所有傷害 +10%", "連續未暴擊時暴擊率每發 +2%，暴擊後重置，最多 +20%", "暴擊擊殺時爆炸，造成 60% 攻擊力範圍傷害"] },
+      effect: function (lv) { return "擁有致命瞄準時，暴擊傷害為 " + (2 + lv * 0.05 + (lv >= 15 ? 0.2 : 0)).toFixed(2).replace(/0$/, "") + " 倍" + (lv >= 8 ? "；初始暴擊率 +15%" : "") + (lv >= 12 ? "；所有傷害可暴擊" : ""); },
+      specials: ["暴擊使目標易傷 5 秒，受到所有傷害 +10%", "初始暴擊率 +15%（開局即有，不需抽卡）", "你造成的所有傷害都能暴擊（普攻、爆炸、閃電鏈、潮汐、大地震波、燃燒、毒傷、毒爆、爆燃等；只適用自己的傷害，不含隊友）"] },
     repair: { per: "緊急修復的回復量 +2.5%（冷卻固定 20 秒）",
       effect: function (lv) { return "緊急修復回復量 +" + metaPctText((metaFactorForLv(lv) - 1) * 100) + "%，冷卻仍固定 20 秒"; },
       specials: ["觸發修復時，額外獲得修復量 25% 的防線護盾", "防線低於 35% 時，緊急修復冷卻速度變為 2 倍", "修復溢出的回復量全數轉為防線護盾"] },
@@ -1136,12 +1136,12 @@
     chain: { per: "閃電鏈跳電傷害 +2.5%",
       effect: function (lv) { return "閃電鏈跳電傷害 +" + metaPctText((metaFactorForLv(lv) - 1) * 100) + "%"; },
       specials: ["閃電可回跳已跳過的怪物（同一隻最多跳 2 次）", "最後一跳引發小爆炸，造成 40% 攻擊力範圍傷害", "閃電鏈跳擊次數 +2"] },
-    flame: { per: "燃燒每秒傷害 +2.5%",
-      effect: function (lv) { return "燃燒每秒傷害 +" + metaPctText((metaFactorForLv(lv) - 1) * 100) + "%"; },
-      specials: ["燃燒中的怪物死亡時爆燃，造成 30% 攻擊力範圍傷害", "點燃時火勢蔓延至附近一隻怪物，附帶 60% 燃燒效果", "燃燒每持續 1 秒傷害 +15%，最多 +60%"] },
-    poison: { per: "劇毒每層每秒傷害 +2.5%",
-      effect: function (lv) { return "劇毒每層傷害 +" + metaPctText((metaFactorForLv(lv) - 1) * 100) + "%"; },
-      specials: ["中毒怪物死亡時，將一半毒層傳染給周圍怪物", "劇毒可疊層數上限 +3", "每次毒傷 25% 機率造成雙倍傷害"] },
+    flame: { per: "燃燒每層每秒傷害與爆燃傷害 +2.5%",
+      effect: function (lv) { return "燃燒每層傷害與爆燃傷害 +" + metaPctText((metaFactorForLv(lv) - 1) * 100) + "%"; },
+      specials: ["燃燒怪死亡爆燃強化：爆燃傷害 +60%、範圍 +40%，並點燃周圍怪物 3 層燃燒", "點燃時火勢蔓延至附近一隻怪物，附帶 1 層燃燒", "燃燒每持續 1 秒傷害 +15%，最多 +60%"] },
+    poison: { per: "劇毒每層毒傷與毒爆傷害 +2.5%",
+      effect: function (lv) { return "劇毒每層傷害與毒爆傷害 +" + metaPctText((metaFactorForLv(lv) - 1) * 100) + "%"; },
+      specials: ["中毒怪物死亡時，將一半毒層傳染給周圍怪物", "劇毒可疊層數上限 +3（更容易疊滿觸發毒爆）", "每次毒傷 25% 機率造成雙倍傷害"] },
     gale: { per: "疾風額外射擊機率 +0.5 個百分點",
       effect: function (lv) { return "疾風額外射擊機率額外 +" + metaPctText(lv * 0.5 + (lv >= 15 ? 2 : 0)) + " 個百分點"; },
       specials: ["疾風額外射出的子彈傷害 +50%", "移動砲台時射速 +20%", "疾風觸發時 35% 機率再追加一發額外射擊"] },
@@ -1447,11 +1447,11 @@
       aim: -Math.PI / 2, recoil: 0, muzzle: 0, fireCd: rand(0.1, 0.4),
       level: 1, xp: 0, xpNext: xpForLevel(1), pending: 0, choosing: false, choices: [],
       atk: 16 * (1 + atkBonus / 100), basicAtkBonus: atkBonus, meta: cleanMeta,
-      shotCount: 0, rapidUntil: 0, killHasteUntil: 0, levelHasteUntil: 0, critPity: 0,
+      shotCount: 0, rapidUntil: 0, killHasteUntil: 0, levelHasteUntil: 0,
       fireRate: 2.6, projectiles: 1, pierce: 0,
       boomLv: 0, frostLv: 0, chainLv: 0,
       flameLv: 0, poisonLv: 0, galeLv: 0, earthLv: 0, tideLv: 0, holyLv: 0,
-      equip: sanitizeEquip(equip), crit: 0.05, xpMul: 1,
+      equip: sanitizeEquip(equip), crit: 0.05 + (cleanMeta.crit >= 8 ? 0.15 : 0), xpMul: 1, // 致命瞄準局外 Lv.8：初始暴擊率 +15%，開局即有
       repairLv: 0, repairCd: 0, // 緊急修復等級與冷卻剩餘秒數（0 = 冷卻完成，待防線受傷觸發）
       kills: 0, skillCounts: {}
     };
@@ -1773,7 +1773,7 @@
           '<div class="status-line" id="saveStatus"></div>' +
         "</div>" +
         '<div class="stack"><button class="big-btn" id="btnMetaBack" type="button">返回首頁</button></div>' +
-        '<div class="version-line" style="text-align:center">v2026-12-23.1 · 血條數字最上層</div>' +
+        '<div class="version-line" style="text-align:center">v2026-12-23.2 · 烈焰劇毒增強＋暴擊改版</div>' +
       "</div>"
     );
     el.screen.scrollTop = oldScroll;
@@ -2241,7 +2241,7 @@
           '<div class="row"><span class="dot">5</span><span>每局依到達波數獲得<b>錢錢</b>，普通通關 800、精英 1400、噩夢 2400。用錢錢在「技能卡強化」把 17 張卡升到 Lv.15（首頁、大廳、結算畫面都能開）；每升 4 級解鎖特殊強化，任何卡升級也會增加普攻攻擊力。</span></div>' +
           '<div class="row"><span class="dot">6</span><span><b>難度與無盡</b>：普通通關解鎖精英、精英通關解鎖噩夢，房主在大廳選難度。通關 10 波後可選<b>進入無盡</b>，第 11 波起怪物持續變強、每 4 波 Boss，看全隊能守到第幾波；無盡每守滿一波 +120 錢錢（依難度倍率），結束時一次結算。</span></div>' +
         "</div>" +
-        '<div class="version-line">v2026-12-23.1 · 血條數字最上層</div>' +
+        '<div class="version-line">v2026-12-23.2 · 烈焰劇毒增強＋暴擊改版</div>' +
       "</div>"
     );
     Array.prototype.forEach.call(document.querySelectorAll("#equipGrid .equip-card"), function (card) {
@@ -3161,8 +3161,9 @@
       xp: base.xp, dmg: base.dmg * (1 + (effWave() - 1) * 0.13) * diff.dmg *
         (S.endless ? 1 + (S.wave - MAX_WAVE) * 0.03 : 1),
       atkCd: rand(0.2, 0.7), flash: 0, slowUntil: 0, slowLv: 0,
-      burnUntil: 0, burnDps: 0, burnOwner: 0, burnAcc: 0,
-      poisonStacks: 0, poisonUntil: 0, poisonPerStack: 0, poisonOwner: 0, poisonAcc: 0,
+      burnUntil: 0, burnDps: 0, burnOwner: 0, burnAcc: 0, burnStacks: 0, burnMax: 0,
+      poisonStacks: 0, poisonMax: 0, poisonUntil: 0, poisonPct: 0, poisonCap: 0,
+      poisonOwner: 0, poisonAcc: 0, poisonBurstCdUntil: 0,
       seed: Math.random() * 100, knock: 0, stunUntil: 0, earthKbUntil: 0, dead: false,
       frozenUntil: 0, vulnUntil: 0, burnAge: 0, lastAtkOwner: 0, atkCombo: 0
     });
@@ -3319,6 +3320,92 @@
     });
     return killed;
   }
+  /* 烈焰：燃燒可疊層（重複命中疊加並刷新持續時間），每層每秒吃攻擊力百分比；
+     燃燒中的怪物死亡時爆燃：範圍傷害＋點燃周圍怪物，爆燃殺死的燃燒怪
+     會再爆燃，形成清群連鎖（與爆炸的瞬間範圍區隔：烈焰要先點燃、靠死亡連鎖）。
+     局外 Lv.4 爆燃強化、Lv.8 點燃蔓延 1 層、Lv.12 燃燒遞增。 */
+  function flameMaxStacks(lv) { return 3 + lv; }                    // Lv.1 最多 4 層 → Lv.5 最多 8 層
+  function flamePerStackPct(lv) { return 0.11 + lv * 0.04; }       // 每層每秒：攻擊力 15% → 31%
+  function burnDurationFor(lv) { return 2.5 + lv * 0.3; }           // 2.8 → 4.0 秒，命中刷新
+  function flameCombustionPct(lv) { return 0.35 + lv * 0.10; }      // 爆燃：攻擊力 45% → 85%
+  function applyBurn(e, owner, stacks) {
+    if (!e || e.dead || !owner || !(owner.flameLv > 0)) return;
+    var active = S.time < e.burnUntil && e.burnStacks > 0;
+    if (!active) { e.burnStacks = 0; e.burnMax = 0; e.burnDps = 0; e.burnAge = 0; e.burnAcc = 0; }
+    e.burnMax = Math.max(e.burnMax || 0, flameMaxStacks(owner.flameLv));
+    e.burnStacks = Math.min(e.burnMax, e.burnStacks + stacks);
+    var dps = owner.atk * flamePerStackPct(owner.flameLv) * metaFactor(owner, "flame");
+    if (dps >= e.burnDps) { e.burnDps = dps; e.burnOwner = owner.id; } // 每層傷害取較強者，歸屬跟著走
+    e.burnUntil = S.time + burnDurationFor(owner.flameLv);
+  }
+  function flameCombustion(e) {
+    if (!(e.burnStacks > 0 && S.time < e.burnUntil)) return;
+    var owner = simPlayer(e.burnOwner);
+    if (!owner || !(owner.flameLv > 0)) return;
+    var meta4 = hasMeta(owner, "flame", 4);
+    var radius = (62 + owner.flameLv * 6) * (meta4 ? 1.4 : 1);
+    var dmg = owner.atk * flameCombustionPct(owner.flameLv) * metaFactor(owner, "flame") * (meta4 ? 1.6 : 1);
+    pushFx({ k: "ring", x: e.x, y: e.y, maxR: Math.round(radius), color: "#ff6b35" });
+    pushFx({ k: "burst", x: e.x, y: e.y, color: "#ff9d5c", n: 16 });
+    S.enemies.slice().forEach(function (other) {
+      if (other.dead || other.id === e.id) return;
+      if (dist2(e.x, e.y, other.x, other.y) > Math.pow(radius + other.r * 0.6, 2)) return;
+      damageEnemy(other, dmg, owner, { noCrit: true, noKnock: true, source: "flameDeath" });
+      if (!other.dead) applyBurn(other, owner, meta4 ? 3 : 2); // 爆燃點燃周圍，連鎖的火種
+    });
+  }
+  /* 劇毒：毒傷按怪物最大生命百分比（打坦/Boss/無盡高波），但每層有攻擊力上限，
+     Boss 上限更嚴，避免百分比直接溶掉 Boss；疊滿層觸發毒爆（百分比傷害＋濺射，
+     毒層減半，同一隻 1.2 秒冷卻）。局外 Lv.4 死亡傳染、Lv.8 上限 +3、Lv.12 毒傷機率雙倍。 */
+  function poisonMaxStacks(owner) { return 4 + owner.poisonLv + (hasMeta(owner, "poison", 8) ? 3 : 0); }
+  function poisonPerStackPct(lv) { return 0.0030 + lv * 0.0010; }   // 每層每秒：最大生命 0.40% → 0.80%
+  function poisonBurstPct(lv) { return 0.016 + lv * 0.007; }        // 毒爆：最大生命 2.3% → 5.1%
+  function applyPoison(e, owner, stacks, canBurst) {
+    if (!e || e.dead || !owner || !(owner.poisonLv > 0)) return;
+    var active = S.time < e.poisonUntil && e.poisonStacks > 0;
+    if (!active) { e.poisonStacks = 0; e.poisonMax = 0; e.poisonPct = 0; e.poisonCap = 0; e.poisonAcc = 0; }
+    var before = e.poisonStacks;
+    e.poisonMax = Math.max(e.poisonMax || 0, poisonMaxStacks(owner));
+    e.poisonStacks = Math.min(e.poisonMax, e.poisonStacks + stacks);
+    var pct = poisonPerStackPct(owner.poisonLv) * metaFactor(owner, "poison");
+    var cap = owner.atk * (e.type === "boss" ? 0.14 + owner.poisonLv * 0.035 : 0.30 + owner.poisonLv * 0.06) *
+      metaFactor(owner, "poison"); // 每層每秒上限（攻擊力倍率），Boss 更嚴
+    if (pct >= e.poisonPct) { e.poisonPct = pct; e.poisonCap = cap; e.poisonOwner = owner.id; }
+    e.poisonUntil = S.time + 3;
+    if (canBurst && before < e.poisonMax && e.poisonStacks >= e.poisonMax &&
+        S.time >= (e.poisonBurstCdUntil || 0)) poisonBurst(e, owner);
+  }
+  function poisonBurst(e, owner) {
+    e.poisonBurstCdUntil = S.time + 1.2;
+    e.poisonStacks = Math.floor(e.poisonStacks / 2); // 毒爆後毒層減半，重新疊滿再爆
+    var dmg = Math.min(
+      e.maxHp * poisonBurstPct(owner.poisonLv) * metaFactor(owner, "poison"),
+      owner.atk * (e.type === "boss" ? 1.0 + owner.poisonLv * 0.45 : 2.0 + owner.poisonLv * 0.8) *
+        metaFactor(owner, "poison"));
+    pushFx({ k: "ring", x: e.x, y: e.y, maxR: 74, color: "#a3e635" });
+    pushFx({ k: "burst", x: e.x, y: e.y, color: "#bef264", n: 18 });
+    pushFx({ k: "floater", x: e.x, y: e.y - e.r - 18, text: "毒爆！", color: "#bef264", size: 16 });
+    damageEnemy(e, dmg, owner, { noCrit: true, noKnock: true, source: "poisonBurst" });
+    S.enemies.slice().forEach(function (other) {
+      if (other.dead || other.id === e.id) return;
+      if (dist2(e.x, e.y, other.x, other.y) <= Math.pow(74 + other.r * 0.6, 2)) {
+        damageEnemy(other, dmg * 0.5, owner, { noCrit: true, noKnock: true, source: "poisonBurst" });
+      }
+    });
+  }
+  function poisonSpread(e) {
+    if (!(e.poisonStacks > 0 && S.time < e.poisonUntil)) return;
+    var owner = simPlayer(e.poisonOwner);
+    if (!owner || !hasMeta(owner, "poison", 4)) return;
+    var spreadStacks = Math.max(1, Math.ceil(e.poisonStacks / 2));
+    S.enemies.slice().forEach(function (other) {
+      if (other.dead || other.id === e.id) return;
+      if (dist2(e.x, e.y, other.x, other.y) <= Math.pow(95 + other.r * 0.6, 2)) {
+        applyPoison(other, owner, spreadStacks, false); // 傳染不觸發毒爆，疊滿靠命中
+      }
+    });
+    pushFx({ k: "ring", x: e.x, y: e.y, maxR: 72, color: "#a3e635" });
+  }
   function critDamageMul(owner) {
     if (!owner || !owner.skillCounts || !(owner.skillCounts.crit > 0)) return 2;
     var lv = metaLvOf(owner, "crit");
@@ -3330,16 +3417,16 @@
     var dmgIn = rawDmg;
     if (owner && hasMeta(owner, "frost", 4) && S.time < e.slowUntil) dmgIn *= 1.12;
     if (S.time < (e.vulnUntil || 0)) dmgIn *= 1.10;
-    var critChance = owner ? owner.crit + (hasMeta(owner, "crit", 8) ? (owner.critPity || 0) : 0) : 0;
-    var crit = !opts.noCrit && owner && Math.random() < Math.min(0.95, critChance);
-    if (owner && opts.direct && hasMeta(owner, "crit", 8)) {
-      owner.critPity = crit ? 0 : Math.min(0.20, (owner.critPity || 0) + 0.02);
-    }
+    // 暴擊適用範圍：普攻本來就能暴擊；其餘傷害（爆炸/閃電鏈/潮汐/震波/燃燒/毒傷/
+    // 毒爆/爆燃等 noCrit 來源）在致命瞄準局外 Lv.12 後，自己的所有傷害都能暴擊，
+    // 只看傷害歸屬者自己的局外等級，隊友的傷害不受影響。
+    var canCrit = !!owner && (!opts.noCrit || hasMeta(owner, "crit", 12));
+    var crit = canCrit && Math.random() < Math.min(0.95, owner.crit);
     var dmg = dmgIn * (crit ? critDamageMul(owner) : 1) * rand(0.92, 1.08);
     e.hp -= dmg;
     if (!opts.quiet) e.flash = 0.09;
     if (!opts.noKnock && e.type !== "boss") e.knock = Math.max(e.knock, Math.min(44, e.knock + 24));
-    if (!opts.quiet) pushFx({ k: "floater", x: e.x, y: e.y - e.r - 4, text: (crit ? "暴擊 " : "") + fmtNum(dmg), color: crit ? "#ffb03a" : "#ffffff", size: crit ? 20 : 14 });
+    if (!opts.quiet || crit) pushFx({ k: "floater", x: e.x, y: e.y - e.r - 4, text: (crit ? "暴擊 " : "") + fmtNum(dmg), color: crit ? "#ffb03a" : "#ffffff", size: crit ? (opts.quiet ? 17 : 20) : 14 });
     if (crit && owner && hasMeta(owner, "crit", 4) && !e.dead) e.vulnUntil = S.time + 5;
     if (e.hp <= 0 && !e.dead) {
       killEnemy(e, owner, { crit: !!crit, source: opts.source || "" });
@@ -3367,34 +3454,15 @@
       pushFx({ k: "banner", main: "Boss 擊退！", sub: "全隊繼續守住防線" });
       pushFx({ k: "shake", v: 12 });
     }
+    if (S.phase === "playing") {
+      flameCombustion(e); // 燃燒怪死亡爆燃＋點燃周圍（歸屬燃燒施加者，可連鎖）
+      poisonSpread(e);    // 局外 Lv.4：中毒怪死亡傳染一半毒層
+    }
     if (owner && S.phase === "playing") {
-      if (opts.crit && hasMeta(owner, "crit", 12)) {
-        pushFx({ k: "ring", x: e.x, y: e.y, maxR: 72, color: "#ff8fb3" });
-        areaDamage(e.x, e.y, 72, owner.atk * 0.60, owner, e.id, { source: "critKill" });
-      }
-      if (S.time < e.burnUntil && hasMeta(owner, "flame", 4) && opts.source !== "flameDeath") {
-        pushFx({ k: "ring", x: e.x, y: e.y, maxR: 58, color: "#ff6b35" });
-        areaDamage(e.x, e.y, 58, owner.atk * 0.30, owner, e.id, { source: "flameDeath" });
-      }
       if (S.time < (e.frozenUntil || 0) && hasMeta(owner, "frost", 12)) {
         pushFx({ k: "ring", x: e.x, y: e.y, maxR: 82, color: "#8fe8ff" });
         pushFx({ k: "burst", x: e.x, y: e.y, color: "#c9f4ff", n: 18 });
         areaDamage(e.x, e.y, 82, owner.atk * 0.70, owner, e.id, { source: "frostShatter" });
-      }
-      if (e.poisonStacks > 0 && S.time < e.poisonUntil && hasMeta(owner, "poison", 4)) {
-        var spreadStacks = Math.max(1, Math.ceil(e.poisonStacks / 2));
-        S.enemies.forEach(function (other) {
-          if (other.dead || other.id === e.id) return;
-          if (dist2(e.x, e.y, other.x, other.y) <= Math.pow(95 + other.r * 0.6, 2)) {
-            other.poisonStacks = Math.min(e.poisonMax || (4 + owner.poisonLv + (hasMeta(owner, "poison", 8) ? 3 : 0)),
-              (S.time < other.poisonUntil ? other.poisonStacks : 0) + spreadStacks);
-            other.poisonMax = e.poisonMax || other.poisonStacks;
-            other.poisonUntil = S.time + 3;
-            other.poisonPerStack = e.poisonPerStack;
-            other.poisonOwner = owner.id;
-          }
-        });
-        pushFx({ k: "ring", x: e.x, y: e.y, maxR: 72, color: "#a3e635" });
       }
       if (owner.boomLv > 0 && hasMeta(owner, "boom", 12) && opts.source !== "boomSecondary") {
         var secondaryRadius = (52 + owner.boomLv * 16) * 0.65;
@@ -3749,12 +3817,7 @@
               }
             }
             if (owner.flameLv > 0 && !e.dead) {
-              var burnDuration = 2 + owner.flameLv * 0.4;
-              var burnDps = owner.atk * (0.12 + owner.flameLv * 0.07) * metaFactor(owner, "flame");
-              if (S.time >= e.burnUntil) e.burnAge = 0;
-              e.burnUntil = S.time + burnDuration;
-              e.burnDps = burnDps;
-              e.burnOwner = owner.id;
+              applyBurn(e, owner, 1); // 疊 1 層燃燒並刷新持續時間
               if (hasMeta(owner, "flame", 8)) {
                 var spreadTarget = null, spreadD = 95 * 95;
                 S.enemies.forEach(function (other) {
@@ -3763,24 +3826,12 @@
                   if (dd < spreadD) { spreadD = dd; spreadTarget = other; }
                 });
                 if (spreadTarget) {
-                  if (S.time >= spreadTarget.burnUntil) spreadTarget.burnAge = 0;
-                  spreadTarget.burnUntil = Math.max(spreadTarget.burnUntil || 0, S.time + burnDuration * 0.6);
-                  spreadTarget.burnDps = Math.max(spreadTarget.burnDps || 0, burnDps * 0.6);
-                  spreadTarget.burnOwner = owner.id;
+                  applyBurn(spreadTarget, owner, 1); // 局外 Lv.8：點燃蔓延 1 層
                   pushFx({ k: "burst", x: spreadTarget.x, y: spreadTarget.y, color: "#ff6b35", n: 6 });
                 }
               }
             }
-            if (owner.poisonLv > 0 && !e.dead) {
-              e.poisonMax = 4 + owner.poisonLv + (hasMeta(owner, "poison", 8) ? 3 : 0);
-              e.poisonStacks = Math.min(
-                e.poisonMax,
-                (S.time < e.poisonUntil ? e.poisonStacks : 0) + 1
-              );
-              e.poisonUntil = S.time + 3;
-              e.poisonPerStack = owner.atk * (0.05 + owner.poisonLv * 0.025) * metaFactor(owner, "poison");
-              e.poisonOwner = owner.id;
-            }
+            if (owner.poisonLv > 0 && !e.dead) applyPoison(e, owner, 1, true); // 疊毒，疊滿觸發毒爆
             if (owner.earthLv > 0) applyEarthKnock(e, owner, true);
             var directDmg = owner.atk * (b.dmgMul || 1);
             if (owner.skillCounts && owner.skillCounts.multi > 0) directDmg *= metaFactor(owner, "multi");
@@ -3836,18 +3887,21 @@
     for (var i = S.enemies.length - 1; i >= 0; i--) {
       var en = S.enemies[i];
       if (en.dead) { S.enemies.splice(i, 1); continue; }
-      if (S.time < en.burnUntil && en.burnDps > 0) {
-        en.burnAge = (en.burnAge || 0) + dt;
-        en.burnAcc += dt;
-        while (en.burnAcc >= 0.5 && !en.dead) {
-          en.burnAcc -= 0.5;
-          var burnOwner = simPlayer(en.burnOwner);
-          var burnRamp = burnOwner && hasMeta(burnOwner, "flame", 12)
-            ? 1 + Math.min(0.60, Math.floor(en.burnAge || 0) * 0.15) : 1;
-          damageEnemy(en, en.burnDps * burnRamp * 0.5, burnOwner,
-            { noCrit: true, noKnock: true, quiet: true, source: "burn" });
+      if (en.burnStacks > 0) {
+        if (S.time >= en.burnUntil) { en.burnStacks = 0; en.burnAcc = 0; en.burnAge = 0; }
+        else {
+          en.burnAge = (en.burnAge || 0) + dt;
+          en.burnAcc += dt;
+          while (en.burnAcc >= 0.5 && !en.dead) {
+            en.burnAcc -= 0.5;
+            var burnOwner = simPlayer(en.burnOwner);
+            var burnRamp = burnOwner && hasMeta(burnOwner, "flame", 12)
+              ? 1 + Math.min(0.60, Math.floor(en.burnAge || 0) * 0.15) : 1;
+            damageEnemy(en, en.burnStacks * en.burnDps * burnRamp * 0.5, burnOwner,
+              { noCrit: true, noKnock: true, quiet: true, source: "burn" });
+          }
+          if (en.dead) { S.enemies.splice(i, 1); continue; }
         }
-        if (en.dead) { S.enemies.splice(i, 1); continue; }
       }
       if (en.poisonStacks > 0) {
         if (S.time >= en.poisonUntil) { en.poisonStacks = 0; en.poisonAcc = 0; }
@@ -3857,7 +3911,8 @@
             en.poisonAcc -= 0.5;
             var poisonOwner = simPlayer(en.poisonOwner);
             var poisonMul = poisonOwner && hasMeta(poisonOwner, "poison", 12) && Math.random() < 0.25 ? 2 : 1;
-            damageEnemy(en, en.poisonStacks * en.poisonPerStack * poisonMul * 0.5, poisonOwner,
+            var poisonPerStack = Math.min(en.maxHp * en.poisonPct, en.poisonCap); // 最大生命%，每層有上限
+            damageEnemy(en, en.poisonStacks * poisonPerStack * poisonMul * 0.5, poisonOwner,
               { noCrit: true, noKnock: true, quiet: true, source: "poison" });
           }
           if (en.dead) { S.enemies.splice(i, 1); continue; }
@@ -4044,13 +4099,13 @@
       case "boom": return "爆炸 Lv." + me.boomLv + "：命中時爆炸，半徑約 " + (52 + me.boomLv * 16) + "，對周圍怪物造成約 " + Math.round((0.45 + me.boomLv * 0.13) * metaFactor(me, "boom") * 100) + "% 攻擊力的範圍傷害。";
       case "frost": return "冰霜 Lv." + me.frostLv + "：命中緩速怪物約 " + Math.round((1 - Math.max(0.38, 0.78 - me.frostLv * 0.09)) * 100) + "%，持續約 " + ((1.1 + me.frostLv * 0.35) * metaFactor(me, "frost")).toFixed(1) + " 秒。";
       case "chain": return "閃電鏈 Lv." + me.chainLv + "：命中必定放出閃電，跳擊附近最多 " + (me.chainLv + (hasMeta(me, "chain", 12) ? 2 : 0)) + " 隻怪物，每跳造成約 " + Math.round((0.4 + me.chainLv * 0.1) * metaFactor(me, "chain") * 100) + "% 攻擊力的傷害。";
-      case "flame": return "烈焰 Lv." + me.flameLv + "：命中點燃怪物約 " + (2 + me.flameLv * 0.4).toFixed(1) + " 秒，每秒燃燒約 " + Math.round((0.12 + me.flameLv * 0.07) * metaFactor(me, "flame") * 100) + "% 攻擊力的傷害。";
-      case "poison": return "劇毒 Lv." + me.poisonLv + "：命中疊 1 層毒（最多 " + (4 + me.poisonLv + (hasMeta(me, "poison", 8) ? 3 : 0)) + " 層），每層每秒約 " + Math.round((0.05 + me.poisonLv * 0.025) * metaFactor(me, "poison") * 100) + "% 攻擊力，持續 3 秒並可刷新。";
+      case "flame": return "烈焰 Lv." + me.flameLv + "：命中疊 1 層燃燒（最多 " + flameMaxStacks(me.flameLv) + " 層、重複命中刷新 " + burnDurationFor(me.flameLv).toFixed(1) + " 秒），每層每秒造成攻擊力 " + Math.round(flamePerStackPct(me.flameLv) * metaFactor(me, "flame") * 100) + "% 傷害；燃燒中的怪物死亡時爆燃，對周圍造成攻擊力 " + Math.round(flameCombustionPct(me.flameLv) * metaFactor(me, "flame") * (hasMeta(me, "flame", 4) ? 1.6 : 1) * 100) + "% 傷害並點燃牠們 " + (hasMeta(me, "flame", 4) ? 3 : 2) + " 層，可連鎖清群。";
+      case "poison": return "劇毒 Lv." + me.poisonLv + "：命中疊 1 層毒（最多 " + (4 + me.poisonLv + (hasMeta(me, "poison", 8) ? 3 : 0)) + " 層、持續 3 秒可刷新），每層每秒造成怪物最大生命 " + metaPctText(poisonPerStackPct(me.poisonLv) * metaFactor(me, "poison") * 100) + "% 傷害（Boss 有上限）；疊滿觸發毒爆，造成最大生命 " + metaPctText(poisonBurstPct(me.poisonLv) * metaFactor(me, "poison") * 100) + "% 傷害並濺射周圍一半，毒層減半。";
       case "gale": return "疾風 Lv." + me.galeLv + "：子彈飛行速度 +" + Math.round(me.galeLv * 9) + "%，命中時有 " + Math.round(galeChance(me) * 100) + "% 機率額外射出一發。";
       case "earth": return "大地 Lv." + me.earthLv + "：怪物接近防線 1/3 範圍內擊退大幅增強，命中擊退約 " + earthPushPx(me.earthLv, true, me) + " 距離並短暫定身（Boss 大幅減弱但仍會被推開），強震波推開周圍敵人並造成約 " + Math.round((0.16 + me.earthLv * 0.06) * 100) + "% 攻擊力，卡在防線門口也會被推離並打斷攻擊；較遠處只有約 " + earthPushPx(me.earthLv, false, me) + " 距離的小幅擊退與弱震波。";
       case "tide": return "潮汐 Lv." + me.tideLv + "：命中時水花往怪物身後傘狀濺射，扇形約 " + Math.round(tideHalfDeg(me.tideLv, me) * 2) + " 度、射程約 " + Math.round(tideRange(me.tideLv, me)) + "，對扇形內敵人造成約 " + Math.round((0.38 + me.tideLv * 0.09) * metaFactor(me, "tide") * 100) + "% 攻擊力（越遠越低），身前與角度外不受傷。";
       case "holy": return "聖光 Lv." + me.holyLv + "：你擊殺怪物時回復共享防線 " + holyHealAmt(me.holyLv, me).toFixed(2).replace(/\.00$/, "") + " 點血量，不增加任何傷害。";
-      case "crit": return "目前暴擊率 " + Math.round(me.crit * 100) + "%，暴擊造成 " + critDamageMul(me).toFixed(2).replace(/0$/, "") + " 倍傷害並有專屬音效。";
+      case "crit": return "目前暴擊率 " + Math.round(me.crit * 100) + "%" + (hasMeta(me, "crit", 8) ? "（含局外 Lv.8 初始 +15%）" : "") + "，暴擊造成 " + critDamageMul(me).toFixed(2).replace(/0$/, "") + " 倍傷害並有專屬音效。" + (hasMeta(me, "crit", 12) ? "局外 Lv.12：你造成的所有傷害都能暴擊（普攻、爆炸、閃電鏈、潮汐、大地震波、燃燒、毒傷、毒爆、爆燃等；只適用自己的傷害，不含隊友）。" : "");
       case "repair": {
         var rLv = me.repairLv || count, rCd = me.repairCd || 0;
         return "緊急修復 Lv." + rLv + "：每 " + REPAIR_CD + " 秒自動修復共享防線 " + metaPctText(repairPct(rLv) * metaFactor(me, "repair")) + "% 血量。" +
@@ -5373,7 +5428,67 @@
         })
       };
     },
-    setRepairCd: function (sec, id) { var p = simPlayer(id || myId); if (p) p.repairCd = Math.max(0, sec || 0); }
+    setRepairCd: function (sec, id) { var p = simPlayer(id || myId); if (p) p.repairCd = Math.max(0, sec || 0); },
+    sim: function () {
+      return {
+        enemies: S ? S.enemies.map(function (e) {
+          return { id: e.id, type: e.type, x: Math.round(e.x), y: Math.round(e.y),
+            hp: Math.round(e.hp), maxHp: Math.round(e.maxHp), dead: !!e.dead,
+            burnStacks: e.burnStacks || 0, burnMax: e.burnMax || 0, burnOwner: e.burnOwner || 0,
+            poisonStacks: e.poisonStacks || 0, poisonMax: e.poisonMax || 0, poisonOwner: e.poisonOwner || 0,
+            burnAcc: Math.round((e.burnAcc || 0) * 1000) / 1000, poisonAcc: Math.round((e.poisonAcc || 0) * 1000) / 1000 };
+        }) : [],
+        players: S ? S.players.map(function (p) {
+          return { id: p.id, atk: Math.round(p.atk), crit: p.crit, flameLv: p.flameLv, poisonLv: p.poisonLv,
+            meta: sanitizeMeta(p.meta), skillCounts: p.skillCounts };
+        }) : []
+      };
+    },
+    applyBurn: function (enemyId, stacks, playerId) {
+      if (!S) return null;
+      var e = null; S.enemies.forEach(function (x) { if (x.id === enemyId) e = x; });
+      var p = simPlayer(playerId || myId);
+      if (e && p) applyBurn(e, p, stacks || 1);
+      return e ? e.burnStacks : null;
+    },
+    applyPoison: function (enemyId, stacks, playerId) {
+      if (!S) return null;
+      var e = null; S.enemies.forEach(function (x) { if (x.id === enemyId) e = x; });
+      var p = simPlayer(playerId || myId);
+      if (e && p) { for (var i = 0; i < (stacks || 1); i++) applyPoison(e, p, 1, true); }
+      return e ? { stacks: e.poisonStacks, hp: Math.round(e.hp), dead: !!e.dead } : null;
+    },
+    hurt: function (enemyId, dmg, playerId, source) {
+      if (!S) return null;
+      var e = null; S.enemies.forEach(function (x) { if (x.id === enemyId) e = x; });
+      var p = simPlayer(playerId || myId);
+      if (!e) return null;
+      var res = damageEnemy(e, dmg, p, { noCrit: true, noKnock: true, source: source || "test" });
+      return { crit: res.crit, dmg: Math.round(res.dmg), killed: res.killed, hp: Math.round(e.hp) };
+    },
+    place: function (enemyId, x, y, hp) {
+      if (!S) return false;
+      var e = null; S.enemies.forEach(function (v) { if (v.id === enemyId) e = v; });
+      if (!e) return false;
+      e.x = x; e.y = y;
+      if (typeof hp === "number") { e.hp = hp; e.maxHp = hp; }
+      return true;
+    },
+    clearField: function () { if (S) { S.enemies.length = 0; S.bullets.length = 0; } },
+    tune: function (playerId, props) {
+      var p = simPlayer(playerId || myId);
+      if (p && props) Object.keys(props).forEach(function (k) { p[k] = props[k]; });
+      return p ? { crit: p.crit, atk: p.atk } : null;
+    },
+    addPlayer: function (meta, equip) {
+      if (!S || S.players.length >= MAX_PLAYERS) return null;
+      var id = S.players.length + 1;
+      var np = newPlayer(id, "隊友" + id, equip || myEquip, meta || {});
+      np.x = np.targetX = slotX(id, S.players.length + 1);
+      np.fireCd = 9999;
+      S.players.push(np);
+      return id;
+    }
   };
 })();
 </script>
