@@ -833,7 +833,6 @@
   .skill-body { flex: 1 1 auto; min-width: 0; }
   .skill-name { font-size: 16px; font-weight: 900; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
   .skill-lv { font-size: 11px; font-weight: 900; color: #102836; background: var(--accent); border-radius: 999px; padding: 1px 8px; }
-  .skill-base { font-size: 12px; color: var(--accent); font-weight: 800; line-height: 1.45; margin-top: 2px; display: block; }
   .skill-desc { font-size: 13px; color: #c4ddd0; font-weight: 500; line-height: 1.45; margin-top: 1px; display: block; }
   .skill-actions { max-width: 460px; margin: 9px auto 0; }
   .reroll-btn {
@@ -1849,7 +1848,7 @@
           '<div class="status-line" id="saveStatus"></div>' +
         "</div>" +
         '<div class="stack"><button class="big-btn" id="btnMetaBack" type="button">返回首頁</button></div>' +
-        '<div class="version-line" style="text-align:center">v2026-12-23.3 · 技能卡詳細說明</div>' +
+        '<div class="version-line" style="text-align:center">v2026-12-23.4 · 選卡簡短版</div>' +
       "</div>"
     );
     el.screen.scrollTop = oldScroll;
@@ -2317,7 +2316,7 @@
           '<div class="row"><span class="dot">5</span><span>每局依到達波數獲得<b>錢錢</b>，普通通關 800、精英 1400、噩夢 2400。用錢錢在「技能卡強化」把 17 張卡升到 Lv.15（首頁、大廳、結算畫面都能開）；每升 4 級解鎖特殊強化，任何卡升級也會增加普攻攻擊力。</span></div>' +
           '<div class="row"><span class="dot">6</span><span><b>難度與無盡</b>：普通通關解鎖精英、精英通關解鎖噩夢，房主在大廳選難度。通關 10 波後可選<b>進入無盡</b>，第 11 波起怪物持續變強、每 4 波 Boss，看全隊能守到第幾波；無盡每守滿一波 +120 錢錢（依難度倍率），結束時一次結算。</span></div>' +
         "</div>" +
-        '<div class="version-line">v2026-12-23.3 · 技能卡詳細說明</div>' +
+        '<div class="version-line">v2026-12-23.4 · 選卡簡短版</div>' +
       "</div>"
     );
     Array.prototype.forEach.call(document.querySelectorAll("#equipGrid .equip-card"), function (card) {
@@ -4258,7 +4257,7 @@
         '<span class="d-name">' + esc(ds.name) + "</span>" +
         '<button class="d-close" type="button" data-close-detail="1" aria-label="收起技能詳情">×</button></div>' +
         '<div class="d-chips"><span class="d-chip">' + drar.label + '</span><span class="d-chip count">已擁有 ×' + dn + '</span><span class="d-chip count">局外 Lv.' + metaLvOf(me, skillDetailId) + "</span></div>" +
-        '<div class="d-effect">' + esc((SKILL_GUIDE[skillDetailId] || {}).base || "") + "<br>" + esc(skillEffectText(skillDetailId, me, dn)) +
+        '<div class="d-effect">' + esc(skillEffectText(skillDetailId, me, dn)) +
           "<br>局外強化：" + esc(META_INFO[skillDetailId].effect(metaLvOf(me, skillDetailId))) +
           (metaLvOf(me, skillDetailId) >= 4
             ? "<br>已解鎖特殊：" + esc(META_INFO[skillDetailId].specials.filter(function (_, idx) {
@@ -4299,7 +4298,6 @@
         '<span class="skill-body"><span class="skill-name">' + s.name +
           '<span class="skill-lv">' + skillRarity(id).label + " · " + (count > 0 ? "已擁有 ×" + count : "新技能") +
             (metaLvOf(me, id) > 0 ? " · 局外 Lv." + metaLvOf(me, id) : "") + "</span></span>" +
-          '<span class="skill-base">' + esc((SKILL_GUIDE[id] || {}).base || "") + "</span>" +
           '<span class="skill-desc">' + esc(s.desc(me, fakeS)) + "</span></span></button>";
     }).join("");
     Array.prototype.forEach.call(el.skillCards.querySelectorAll(".skill-card"), function (card) {
