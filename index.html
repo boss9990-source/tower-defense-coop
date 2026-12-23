@@ -335,6 +335,36 @@
   .myxp .bar { flex: 1; margin-top: 0; height: 10px; background: rgba(10,26,34,.55); }
   #xpFill { background: linear-gradient(90deg, #39d5f0, #7bf1c8); width: 0%; }
 
+  /* 局內控制：速度（聯機房主控制）＋暫停（單人） */
+  .game-controls { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+  .ctl-btn {
+    pointer-events: auto; min-height: 32px; padding: 4px 13px; border-radius: 999px;
+    border: 1.5px solid rgba(255,255,255,.28); background: rgba(10,26,34,.78);
+    color: #e8f4ee; font-size: 12.5px; font-weight: 900; letter-spacing: .03em;
+    backdrop-filter: blur(4px); white-space: nowrap;
+  }
+  .ctl-btn:active:not(:disabled) { transform: scale(.94); }
+  .ctl-btn:focus-visible { outline: 3px solid #ffd94d; outline-offset: 2px; }
+  .ctl-btn.on {
+    background: linear-gradient(180deg, #ffb03a, #f07d1a); border-color: rgba(255,233,176,.9);
+    color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.35);
+    box-shadow: 0 3px 10px rgba(240,125,26,.45);
+  }
+  .ctl-btn:disabled { opacity: .72; cursor: default; }
+  .pause-veil {
+    position: absolute; inset: 0; z-index: 6; display: none;
+    place-items: center; pointer-events: none;
+    background: rgba(8,20,28,.42);
+  }
+  .pause-veil.on { display: grid; }
+  .pause-card {
+    text-align: center; padding: 18px 34px; border-radius: 20px;
+    background: rgba(10,26,34,.86); border: 2px solid rgba(255,255,255,.22);
+    box-shadow: 0 16px 40px rgba(0,0,0,.5); backdrop-filter: blur(4px);
+  }
+  .pause-title { font-size: 34px; font-weight: 900; letter-spacing: .14em; color: #ffd94d; text-shadow: 0 3px 0 rgba(0,0,0,.35); }
+  .pause-sub { margin-top: 4px; font-size: 13px; font-weight: 800; color: #c9e2d4; }
+
   /* 第二列：左邊玩家/經驗，右上角自己的技能被動欄 */
   .hud-second { display: flex; gap: 8px; align-items: flex-start; margin-top: 6px; }
   .hud-left { flex: 1 1 auto; min-width: 0; }
@@ -887,6 +917,10 @@
             <span class="lab" id="myXpLab">Lv.1 經驗 0 / 6</span>
             <div class="bar"><div id="xpFill"></div></div>
           </div>
+          <div class="game-controls">
+            <button class="ctl-btn" id="btnSpeed" type="button" aria-pressed="false" aria-label="切換遊戲速度，目前 1 倍速" title="切換 1 倍速 / 2 倍速">速度 1x</button>
+            <button class="ctl-btn" id="btnPause" type="button" aria-pressed="false" aria-label="暫停遊戲" title="暫停 / 繼續（單人）" hidden>暫停</button>
+          </div>
         </div>
         <div class="skill-bar-wrap">
           <div class="skill-bar-lab">我的技能被動</div>
@@ -899,6 +933,12 @@
     <div class="banner" id="banner">
       <div class="banner-main" id="bannerMain">第 1 波</div>
       <div class="banner-sub" id="bannerSub"></div>
+    </div>
+    <div class="pause-veil" id="pauseVeil" aria-hidden="true">
+      <div class="pause-card">
+        <div class="pause-title">已暫停</div>
+        <div class="pause-sub">點左上「繼續」恢復戰鬥</div>
+      </div>
     </div>
     <div class="drag-hint" id="dragHint">拖曳移動砲台，對準怪物直射</div>
 
@@ -1494,6 +1534,9 @@
   var snap = null;            // 客人最新快照
   var snapAt = 0;
   var fxLevel = 1;            // 0 低 1 中 2 高
+  var gameSpeed = 1;          // 局內速度 1 | 2：聯機由房主控制並同步全隊，單人自己控制
+  var soloPaused = false;     // 暫停只給單人；聯機不暫停，避免全隊被一人卡住
+  var fxNow = 0;              // 特效/動畫時鐘：跟著遊戲速度走，暫停時凍結
   var shake = 0, fenceFlash = 0, laneScroll = 0;
   var bannerTimer = null, toastTimer = null;
   var keys = {};
@@ -1556,7 +1599,8 @@
   var el = {};
   ["hud", "hudWave", "hudRoom", "hudFence", "fenceFill", "playersRow", "myXpLab", "xpFill",
    "banner", "bannerMain", "bannerSub", "dragHint", "skillSheet", "skillTitle", "skillSub",
-   "skillCards", "screen", "toast", "btnFx", "btnSound", "btnLeave", "skillBar", "skillDetail", "btnReroll", "rerollLab", "shieldFill"].forEach(function (id) {
+   "skillCards", "screen", "toast", "btnFx", "btnSound", "btnLeave", "skillBar", "skillDetail", "btnReroll", "rerollLab", "shieldFill",
+   "btnSpeed", "btnPause", "pauseVeil"].forEach(function (id) {
     el[id] = document.getElementById(id);
   });
 
@@ -1579,6 +1623,57 @@
   function setStatus(msg, isErr) {
     var n = $("statusLine");
     if (n) { n.textContent = msg || ""; n.classList.toggle("err", !!isErr); }
+  }
+
+  /* ---------- 局內速度 / 單人暫停 ----------
+     速度只有 1x / 2x：聯機由房主切換，立即廣播並寫進每份快照，
+     客人只顯示目前速度、不能自己改（按鈕停用）。
+     暫停只給單人，聯機不提供，避免一人卡住全隊。 */
+  function sanitizeSpeed(v) { return Number(v) === 2 ? 2 : 1; }
+  function canControlSpeed() { return role === "host" || role === "solo"; }
+  function updateSpeedUI() {
+    if (!el.btnSpeed) return;
+    var can = canControlSpeed();
+    el.btnSpeed.textContent = can ? "速度 " + gameSpeed + "x" : "速度 " + gameSpeed + "x · 房主";
+    el.btnSpeed.classList.toggle("on", gameSpeed === 2);
+    el.btnSpeed.disabled = !can;
+    el.btnSpeed.setAttribute("aria-pressed", gameSpeed === 2 ? "true" : "false");
+    el.btnSpeed.setAttribute("aria-label", can
+      ? "切換遊戲速度，目前 " + gameSpeed + " 倍速"
+      : "目前 " + gameSpeed + " 倍速，由房主控制");
+    el.btnSpeed.title = can ? "切換 1 倍速 / 2 倍速" : "速度由房主控制";
+    el.btnPause.hidden = role !== "solo";
+    el.btnPause.textContent = soloPaused ? "繼續" : "暫停";
+    el.btnPause.classList.toggle("on", soloPaused);
+    el.btnPause.setAttribute("aria-pressed", soloPaused ? "true" : "false");
+    el.btnPause.setAttribute("aria-label", soloPaused ? "繼續遊戲" : "暫停遊戲");
+    el.pauseVeil.classList.toggle("on", soloPaused && screen === "game");
+    el.pauseVeil.setAttribute("aria-hidden", soloPaused && screen === "game" ? "false" : "true");
+  }
+  function setGameSpeed(v) {
+    var changed = sanitizeSpeed(v) !== gameSpeed;
+    gameSpeed = sanitizeSpeed(v);
+    updateSpeedUI();
+    return changed;
+  }
+  function toggleGameSpeed() {
+    if (!canControlSpeed() || screen !== "game") return;
+    ensureAudio(); sndPick();
+    setGameSpeed(gameSpeed === 2 ? 1 : 2);
+    if (role === "host") broadcast({ t: "speed", speed: gameSpeed });
+    toast(role === "host"
+      ? "遊戲速度 " + gameSpeed + "x，已同步全隊"
+      : "遊戲速度 " + gameSpeed + "x", 1800);
+  }
+  function setSoloPaused(v) {
+    soloPaused = role === "solo" && !!v && screen === "game" && !!S && S.phase === "playing";
+    updateSpeedUI();
+    return soloPaused;
+  }
+  function toggleSoloPause() {
+    if (role !== "solo" || screen !== "game" || !S || S.phase !== "playing") return;
+    ensureAudio(); sndPick();
+    setSoloPaused(!soloPaused);
   }
 
   /* ================= 首頁 / 大廳 ================= */
@@ -1851,7 +1946,7 @@
           '<div class="status-line" id="saveStatus"></div>' +
         "</div>" +
         '<div class="stack"><button class="big-btn" id="btnMetaBack" type="button">返回首頁</button></div>' +
-        '<div class="version-line" style="text-align:center">v2026-12-23.5 · 緊急修復即時發動＋護盾藍字</div>' +
+        '<div class="version-line" style="text-align:center">v2026-12-24.1 · 2倍速＋單人暫停</div>' +
       "</div>"
     );
     el.screen.scrollTop = oldScroll;
@@ -2275,6 +2370,7 @@
   function showHome(prefillCode, note, canRetryJoin) {
     closePrepModal();
     role = "none"; screen = "home"; myId = 0; connecting = false;
+    gameSpeed = 1; soloPaused = false; updateSpeedUI();
     el.hud.classList.remove("on");
     el.dragHint.classList.remove("on");
     el.skillSheet.classList.remove("open");
@@ -2313,13 +2409,13 @@
         "</div>" +
         '<div class="howto">' +
           '<div class="row"><span class="dot">1</span><span>房主建立房間後，把<b>房間碼</b>告訴朋友；朋友不用註冊，在這頁輸入房間碼即可加入（連線走雲端中繼，連不上會自動切換備援路線）。若開啟的連結帶有 <b>?room=房間碼</b>，會自動加入。進房後不用回首頁：在<b>大廳或結算畫面</b>就能換技能、強化技能卡，隊友即時看到，房主開始的瞬間鎖定。</span></div>' +
-          '<div class="row"><span class="dot">2</span><span>砲台<b>直直往前射擊</b>，不會自動瞄準。拖曳畫面（或 ← → / A D）移動砲台，對準怪物站位才能命中；命中、暴擊與擊殺都有音效，可用右上「音效」開關靜音。</span></div>' +
+          '<div class="row"><span class="dot">2</span><span>砲台<b>直直往前射擊</b>，不會自動瞄準。拖曳畫面（或 ← → / A D）移動砲台，對準怪物站位才能命中；命中、暴擊與擊殺都有音效，可用右上「音效」開關靜音。局內左上可切<b>1 倍速 / 2 倍速</b>（聯機由房主控制、同步全隊，客人只能看目前速度）；<b>單人</b>另有<b>暫停 / 繼續</b>，切到背景也會自動暫停。</span></div>' +
           '<div class="row"><span class="dot">3</span><span>擊殺得<b>經驗</b>，每人獨立升等三選一技能：卡池是 8 張通用強化＋你裝備的 3 種屬性卡。不喜歡可按<b>洗牌</b>換一組（新三個不會跟上一組重複）；選技能只停自己的砲台，隊友繼續打。選過的技能會顯示在<b>右上角技能欄</b>，點圖示可看目前效果。</span></div>' +
           '<div class="row"><span class="dot">4</span><span>怪物碰到防線會攻擊<b>共享防線</b>，血量歸零全隊失敗。</span></div>' +
           '<div class="row"><span class="dot">5</span><span>每局依到達波數獲得<b>錢錢</b>，普通通關 800、精英 1400、噩夢 2400。用錢錢在「技能卡強化」把 17 張卡升到 Lv.15（首頁、大廳、結算畫面都能開）；每升 4 級解鎖特殊強化，任何卡升級也會增加普攻攻擊力。</span></div>' +
           '<div class="row"><span class="dot">6</span><span><b>難度與無盡</b>：普通通關解鎖精英、精英通關解鎖噩夢，房主在大廳選難度。通關 10 波後可選<b>進入無盡</b>，第 11 波起怪物持續變強、每 4 波 Boss，看全隊能守到第幾波；無盡每守滿一波 +120 錢錢（依難度倍率），結束時一次結算。</span></div>' +
         "</div>" +
-        '<div class="version-line">v2026-12-23.5 · 緊急修復即時發動＋護盾藍字</div>' +
+        '<div class="version-line">v2026-12-24.1 · 2倍速＋單人暫停</div>' +
       "</div>"
     );
     Array.prototype.forEach.call(document.querySelectorAll("#equipGrid .equip-card"), function (card) {
@@ -2400,6 +2496,7 @@
   }
   function showLobby() {
     screen = "lobby";
+    soloPaused = false; updateSpeedUI();
     el.hud.classList.remove("on");
     el.dragHint.classList.remove("on");
     openScreen(lobbyHtml());
@@ -2489,6 +2586,7 @@
     }
     if (role === "guest") guestSend({ t: "bye" });
     destroyNet();
+    gameSpeed = 1; soloPaused = false; updateSpeedUI();
     S = null; snap = null; lobbyPlayers = []; roomCode = ""; currentRunId = ""; netFxQueue = []; hostNetNote = "";
     guestMeta = {}; cidToId = {};
     var finalNote = note || "";
@@ -2617,7 +2715,7 @@
     hostLoopTimer = setInterval(function () {
       if (gen !== netGen || role !== "host") return;
       // 心跳：讓客人知道房主還在（大廳階段尤其重要）
-      broadcast({ t: "hb", players: lobbyPlayers, code: roomCode, phase: S ? S.phase : "lobby", difficulty: roomDifficulty });
+      broadcast({ t: "hb", players: lobbyPlayers, code: roomCode, phase: S ? S.phase : "lobby", difficulty: roomDifficulty, speed: gameSpeed });
       // 離線偵測：超過 10 秒沒收到任何訊息（客人每 3 秒 ping）
       var now = Date.now();
       lobbyPlayers.slice().forEach(function (p) {
@@ -2641,7 +2739,7 @@
     if (entry.up && entry.client) entry.client.publish(topicBase(roomCode) + "w/" + cid, JSON.stringify(msg));
   }
   function hostWelcome(entry, cid, id) {
-    hostReply(entry, cid, { t: "welcome", id: id, code: roomCode, players: lobbyPlayers, phase: S ? S.phase : "lobby", runId: S ? S.runId : "", difficulty: roomDifficulty });
+    hostReply(entry, cid, { t: "welcome", id: id, code: roomCode, players: lobbyPlayers, phase: S ? S.phase : "lobby", runId: S ? S.runId : "", difficulty: roomDifficulty, speed: gameSpeed });
   }
   function hostOnGuestMessage(msg, entry) {
     if (!msg.cid || typeof msg.cid !== "string") return;
@@ -2813,7 +2911,7 @@
     });
   }
   function broadcast(msg) { hostPublish(msg, false); }
-  function broadcastLobby() { broadcast({ t: "lobby", players: lobbyPlayers, code: roomCode, phase: S ? S.phase : "lobby", difficulty: roomDifficulty }); }
+  function broadcastLobby() { broadcast({ t: "lobby", players: lobbyPlayers, code: roomCode, phase: S ? S.phase : "lobby", difficulty: roomDifficulty, speed: gameSpeed }); }
 
   /* 快照壓縮：陣列欄位取代物件鍵名，客人收到後解碼回原本形狀 */
   var ENEMY_ORDER = ["slime", "bat", "beetle", "golem", "boss"];
@@ -2822,7 +2920,7 @@
   function encodeSnap(s) {
     return {
       p: s.phase, rid: s.runId || "", t: r1(s.time), w: s.wave, k: s.kills,
-      d: sanitizeDifficulty(s.difficulty), e: s.endless ? 1 : 0,
+      d: sanitizeDifficulty(s.difficulty), e: s.endless ? 1 : 0, sp: sanitizeSpeed(s.speed),
       f: [Math.ceil(s.fenceHp), s.fenceMax, Math.ceil(s.fenceShield || 0)],
       pl: s.players.map(function (p) {
         return [p.id, p.name, p.online ? 1 : 0, Math.round(p.x), r3(p.aim), r3(p.recoil), r3(p.muzzle),
@@ -2853,7 +2951,7 @@
   function decodeSnap(c) {
     return {
       phase: c.p, runId: c.rid || "", time: c.t, wave: c.w, kills: c.k,
-      difficulty: sanitizeDifficulty(c.d), endless: !!c.e,
+      difficulty: sanitizeDifficulty(c.d), endless: !!c.e, speed: sanitizeSpeed(c.sp),
       fenceHp: c.f[0], fenceMax: c.f[1], fenceShield: c.f[2] || 0,
       players: (c.pl || []).map(function (a) {
         return { id: a[0], name: a[1], online: !!a[2], x: a[3], aim: a[4], recoil: a[5], muzzle: a[6],
@@ -2978,6 +3076,7 @@
         connecting = false; reconnecting = false;
         myId = msg.id; roomCode = msg.code || roomCode;
         roomDifficulty = sanitizeDifficulty(msg.difficulty);
+        setGameSpeed(msg.speed);
         if (msg.runId) currentRunId = msg.runId;
         lobbyPlayers = msg.players || [];
         var me = lobbyPlayer(myId);
@@ -3030,9 +3129,13 @@
   var lastLobbySig = "";
   function guestOnHostMessage(msg) {
     lastHostMsgAt = Date.now();
-    if (msg.t === "lobby" || msg.t === "hb") {
+    if (msg.t === "speed") {
+      // 房主切換速度：立即套用到本地特效/渲染，快照也會持續帶著速度校正
+      if (setGameSpeed(msg.speed) && screen === "game") toast("房主切換為 " + gameSpeed + " 倍速", 2200);
+    } else if (msg.t === "lobby" || msg.t === "hb") {
       lobbyPlayers = msg.players || lobbyPlayers;
       if (typeof msg.difficulty === "number") roomDifficulty = sanitizeDifficulty(msg.difficulty);
+      if (typeof msg.speed === "number") setGameSpeed(msg.speed);
       var sig = lobbySig();
       if (msg.phase === "lobby" && screen === "game" && snap && snap.phase !== "playing") {
         // 房主已結算回大廳：先把本局錢錢結算（通關待結算也在此領取），再回大廳
@@ -3059,12 +3162,14 @@
       prevBestForRun = metaSave.bestEndlessWave || 0;
       lobbyPlayers = msg.players || lobbyPlayers;
       roomDifficulty = sanitizeDifficulty(msg.difficulty);
+      setGameSpeed(msg.speed);
       currentRunId = msg.runId || "";
       snap = null; renderPos = {}; endShownFor = ""; lastHostSeq = 0;
       enterGameScreen();
       showBanner("戰鬥開始！", difficultyOf(roomDifficulty).name + "難度 · 守滿 10 波，保護共享防線");
     } else if (msg.t === "endless") {
       roomDifficulty = sanitizeDifficulty(msg.difficulty);
+      if (typeof msg.speed === "number") setGameSpeed(msg.speed);
       endShownFor = "";
       enterGameScreen();
       showBanner("進入無盡模式！", "第 11 波起怪物持續變強，看能守到第幾波");
@@ -3133,6 +3238,7 @@
   function slotX(id, count) { return W / 2 + (id - 1 - (count - 1) / 2) * 88; }
   function hostStartRun() {
     closePrepModal();
+    gameSpeed = 1; soloPaused = false; // 每局從 1 倍速開始，進無盡則保留當下速度
     prevBestForRun = metaSave.bestEndlessWave || 0;
     // 開局瞬間鎖定：自己以本機最新裝備/強化為準，隊友以名單上已同步的值為準；
     // 之後送達的 prep 訊息會被忽略（見 hostOnGuestMessage），結算時自動補同步。
@@ -3156,7 +3262,7 @@
     particles = []; floaters = []; boltsFx = []; ringsFx = []; fansFx = []; quakesFx = [];
     myTargetX = simPlayer(myId) ? simPlayer(myId).x : W / 2;
     myRenderX = myTargetX; lastMoveX = -1;
-    if (role === "host") broadcast({ t: "start", players: lobbyPlayers, runId: currentRunId, difficulty: roomDifficulty });
+    if (role === "host") broadcast({ t: "start", players: lobbyPlayers, runId: currentRunId, difficulty: roomDifficulty, speed: gameSpeed });
     enterGameScreen();
     showBanner("第 1 波", difficultyOf(roomDifficulty).name + "難度 · " +
       (players.length < 2 ? "單人試玩 · 守滿 10 波" : players.length + " 人合作 · 守滿 10 波"));
@@ -3168,6 +3274,7 @@
   function enterEndless() {
     if (!S || S.phase !== "won" || (role !== "host" && role !== "solo")) return false;
     closePrepModal();
+    soloPaused = false;
     S.phase = "playing";
     S.endless = true;
     S.cleared = true;
@@ -3179,7 +3286,7 @@
     setPendingClaim(S.runId, "lost", S.wave, S.difficulty, true);
     noteEndlessWave(S.wave);
     endShownFor = "";
-    if (role === "host") broadcast({ t: "endless", difficulty: S.difficulty, runId: S.runId });
+    if (role === "host") broadcast({ t: "endless", difficulty: S.difficulty, runId: S.runId, speed: gameSpeed });
     enterGameScreen();
     showBanner("無盡模式 · 第 11 波", "防線修復 50% · 每守滿一波 +" +
       Math.round(ENDLESS_WAVE_REWARD * difficultyOf(S.difficulty).reward) + " 錢錢");
@@ -3201,6 +3308,7 @@
     el.dragHint.classList.add("on");
     el.dragHint.classList.remove("fade");
     setTimeout(function () { el.dragHint.classList.add("fade"); }, 4500);
+    updateSpeedUI();
     updateHudFromView();
   }
 
@@ -4073,7 +4181,7 @@
     var fx = S.fxQueue; S.fxQueue = [];
     return {
       phase: S.phase, runId: S.runId, time: Math.round(S.time * 10) / 10, wave: S.wave, kills: S.kills,
-      difficulty: S.difficulty, endless: !!S.endless,
+      difficulty: S.difficulty, endless: !!S.endless, speed: gameSpeed,
       fenceHp: Math.ceil(S.fenceHp), fenceMax: S.fenceMax, fenceShield: Math.ceil(S.fenceShield || 0),
       players: S.players.map(function (p) {
         return {
@@ -4118,12 +4226,19 @@
   }
   var snapCd = 0;
   function hostTick(dt) {
-    simUpdate(dt);
+    // dt 是真實時間。2 倍速跑兩次相同步長的子步進，而不是把 dt 放大兩倍：
+    // 子彈/怪物每步位移與 1 倍速完全一致，不會穿隧或跳過冷卻判定，
+    // 模擬、冷卻、持續傷害全部等比例加速。
+    var steps = gameSpeed === 2 ? 2 : 1;
+    for (var i = 0; i < steps; i++) {
+      simUpdate(dt);
+      if (!S || S.phase !== "playing") break;
+    }
     // 房主本地也走同一套特效/HUD 路徑
     var localSnap = makeSnap();
     snap = localSnap; snapAt = performance.now();
     applySnapFx(localSnap);
-    snapCd -= dt;
+    snapCd -= dt; // 廣播維持 12Hz 真實時間，2 倍速不增加聯機頻寬
     if (role === "host" && snapCd <= 0) {
       snapCd = 1 / 12;
       localSnap.fx = netFxQueue;   // 客人收到自上次廣播以來累積的全部特效/命中音效事件
@@ -4145,6 +4260,13 @@
   var hudCache = {};
   function updateHudFromView() {
     if (screen !== "game" || !snap) return;
+    // 客人速度以房主快照為準（舊版房主快照沒有速度欄位時視為 1 倍速）
+    if (role === "guest" && sanitizeSpeed(snap.speed) !== gameSpeed) setGameSpeed(snap.speed);
+    if (hudCache.phase !== snap.phase) {
+      hudCache.phase = snap.phase;
+      if (snap.phase !== "playing") soloPaused = false;
+      updateSpeedUI();
+    }
     var waveTxt = snap.endless ? "無盡 · 第 " + snap.wave + " 波" : "第 " + snap.wave + " / " + MAX_WAVE + " 波";
     if (hudCache.wave !== waveTxt) { hudCache.wave = waveTxt; el.hudWave.textContent = waveTxt; }
     var roomTxt = (role === "solo" ? "單人試玩" : "房間 " + roomCode) + " · " +
@@ -4246,7 +4368,7 @@
     var sig = ids.map(function (id) { return id + "x" + counts[id]; }).join("|") +
       "#" + skillDetailId + "#" + flashing +
       (me ? "#" + Math.round(me.atk) + "," + me.fireRate + "," + me.projectiles + "," + me.pierce + "," + me.boomLv + "," + me.frostLv + "," + me.chainLv + "," + (me.flameLv || 0) + "," + (me.poisonLv || 0) + "," + (me.galeLv || 0) + "," + (me.earthLv || 0) + "," + (me.tideLv || 0) + "," + (me.holyLv || 0) + "," + me.crit + "," + (snap ? snap.fenceMax : 0) +
-        "," + (me.repairLv || 0) + "," + Math.ceil(me.repairCd || 0) + "," + (me.xpMul || 1) : "");
+        "," + (me.repairLv || 0) + "," + Math.ceil(me.repairCd || 0) + "," + (me.xpMul || 1) + ",sp" + gameSpeed : "");
     if (hudCache.skills === sig) return;
     hudCache.skills = sig;
 
@@ -4263,7 +4385,7 @@
         var cd = Math.max(0, me.repairCd || 0);
         if (cd > 0) {
           // 冷卻遮罩：由上往下覆蓋剩餘比例，左下角顯示剩餘秒數
-          cdHtml = '<span class="cd-shade" style="height:' + Math.round(cd / REPAIR_CD * 100) + '%"></span>' +
+          cdHtml = '<span class="cd-shade" style="height:' + Math.round(cd / REPAIR_CD * 100) + '%;transition-duration:' + (0.95 / gameSpeed) + 's"></span>' +
             '<span class="cd-num">' + Math.ceil(cd) + "</span>";
           cdLabel = "，冷卻剩餘 " + Math.ceil(cd) + " 秒";
         } else {
@@ -5154,7 +5276,8 @@
       snap.bullets.forEach(function (b) {
         var pos = b;
         if (role === "guest") {
-          var age = Math.min(0.09, (performance.now() - snapAt) / 1000);
+          // 外推用模擬時間：真實經過時間 × 速度，上限也等比例放大
+          var age = Math.min(0.09 * gameSpeed, (performance.now() - snapAt) / 1000 * gameSpeed);
           pos = { x: b.x + b.vx * age, y: b.y + b.vy * age };
         }
         var ec = elemColors[b.owner] || [];
@@ -5266,6 +5389,7 @@
   /* ================= 輸入 ================= */
   var myRenderX = W / 2;
   function setMyTarget(x) {
+    if (soloPaused) return; // 暫停中不能偷偷移砲台站位
     myTargetX = clamp(x, LANE_L + 26, LANE_R - 26);
     if (role === "host" || role === "solo") {
       var p = simPlayer(myId);
@@ -5300,6 +5424,11 @@
       if (me && me.choosing && me.choices && me.choices[idx]) chooseSkill(me.choices[idx]);
     }
     if (screen === "game" && e.code === "KeyR" && !e.repeat) rerollSkill();
+    if (screen === "game" && e.code === "KeyF" && !e.repeat) toggleGameSpeed();
+    if (screen === "game" && e.code === "KeyP" && !e.repeat) toggleSoloPause();
+    // 空白鍵暫停；焦點在按鈕上時讓按鈕自己的空白鍵啟動生效，避免重複觸發
+    if (screen === "game" && e.code === "Space" && !e.repeat &&
+        !(document.activeElement && document.activeElement.tagName === "BUTTON")) toggleSoloPause();
   });
   window.addEventListener("keyup", function (e) { keys[e.code] = false; });
 
@@ -5333,6 +5462,12 @@
   el.skillBar.addEventListener("click", skillBarClick);
   el.skillDetail.addEventListener("click", skillBarClick);
   el.btnReroll.addEventListener("click", rerollSkill);
+  el.btnSpeed.addEventListener("click", function (e) { toggleGameSpeed(); e.currentTarget.blur(); });
+  el.btnPause.addEventListener("click", function (e) { toggleSoloPause(); e.currentTarget.blur(); });
+  // 單人切到背景自動暫停，回到前景自己按繼續，不會回來就被攻破
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden && role === "solo" && screen === "game") setSoloPaused(true);
+  });
   el.btnLeave.addEventListener("click", function () {
     leaveToHome(role === "solo" ? "" : "已離開對局。");
   });
@@ -5343,24 +5478,27 @@
     requestAnimationFrame(frame);
     var dt = Math.min(0.05, (nowMs - lastT) / 1000);
     lastT = nowMs;
-    var now = nowMs / 1000;
-    if (screen === "game") {
-      laneScroll = (laneScroll + dt * 26) % 64;
+    var paused = role === "solo" && soloPaused && screen === "game";
+    // 特效/動畫/插值用模擬時間：2 倍速等比例加速，暫停凍結；局外維持真實時間
+    var simDt = paused ? 0 : dt * (screen === "game" ? gameSpeed : 1);
+    fxNow += simDt;
+    if (screen === "game" && !paused) {
+      laneScroll = (laneScroll + simDt * 26) % 64;
       var keyDir = (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0);
       if (keyDir !== 0) setMyTarget(myTargetX + keyDir * 400 * dt);
-      myRenderX += (myTargetX - myRenderX) * Math.min(1, dt * 16);
+      myRenderX += (myTargetX - myRenderX) * Math.min(1, simDt * 16);
       if (role === "host" || role === "solo") {
-        if (S) hostTick(dt);
+        if (S) hostTick(dt); // 2 倍速在 hostTick 內跑兩次子步進
       } else if (role === "guest") {
-        // 客人送自己的砲台位置（節流）
+        // 客人送自己的砲台位置（節流，維持真實時間頻率）
         if (netClients[0] && netClients[0].up && nowMs - lastMoveSent > 80 && Math.abs(myTargetX - lastMoveX) > 0.5) {
           lastMoveSent = nowMs; lastMoveX = myTargetX;
           guestSend({ t: "move", x: Math.round(myTargetX) });
         }
       }
     }
-    updateFx(dt);
-    draw(now, dt);
+    updateFx(simDt);
+    draw(fxNow, simDt);
   }
 
   /* ================= 啟動 ================= */
@@ -5385,6 +5523,9 @@
     state: function () {
       return {
         role: role, screen: screen, myId: myId, roomCode: roomCode, connecting: connecting,
+        speed: gameSpeed, paused: soloPaused,
+        speedBtn: el.btnSpeed ? { text: el.btnSpeed.textContent, disabled: el.btnSpeed.disabled } : null,
+        pauseBtn: el.btnPause ? { text: el.btnPause.textContent, hidden: el.btnPause.hidden } : null,
         net: { routesUp: routesUp(), guestRouteIdx: guestRouteIdx, reconnecting: reconnecting },
         status: ($("statusLine") ? $("statusLine").textContent : ""),
         equip: myEquip.slice(),
@@ -5406,7 +5547,7 @@
         }),
         snap: snap ? {
           phase: snap.phase, runId: snap.runId || "", wave: snap.wave, kills: snap.kills,
-          difficulty: snap.difficulty, endless: !!snap.endless,
+          difficulty: snap.difficulty, endless: !!snap.endless, speed: sanitizeSpeed(snap.speed), time: snap.time,
           fenceHp: snap.fenceHp, fenceMax: snap.fenceMax, fenceShield: snap.fenceShield || 0,
           zones: (snap.zones || []).length,
           enemies: snap.enemies.length,
@@ -5456,6 +5597,10 @@
     },
     spawn: function (type) { if (S) spawnEnemy(type || "slime"); },
     solo: function () { startSolo(); },
+    toggleSpeed: function () { toggleGameSpeed(); return gameSpeed; },
+    setSpeed: function (v) { if (canControlSpeed()) { setGameSpeed(v); if (role === "host") broadcast({ t: "speed", speed: gameSpeed }); } return gameSpeed; },
+    togglePause: function () { toggleSoloPause(); return soloPaused; },
+    setPaused: function (v) { return setSoloPaused(v); },
     create: function () { createRoom(); },
     join: function (code) { joinRoom(code); },
     start: function () { if (role === "host") hostStartRun(); },
@@ -5529,7 +5674,7 @@
       var decoded = decodeSnap(encodeSnap(snap));
       return {
         runId: decoded.runId, fenceShield: decoded.fenceShield, zones: decoded.zones.length,
-        difficulty: decoded.difficulty, endless: decoded.endless,
+        difficulty: decoded.difficulty, endless: decoded.endless, speed: decoded.speed,
         players: decoded.players.map(function (p) {
           return { id: p.id, meta: p.meta, basicAtkBonus: p.basicAtkBonus, equip: p.equip };
         })
