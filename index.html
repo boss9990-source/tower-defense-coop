@@ -1094,7 +1094,7 @@
       desc: function (p) {
         var cur = (p.skillCounts && p.skillCounts.repair) || p.repairLv || 0;
         return cur === 0
-          ? "選到立刻修復共享防線 " + metaPctText(repairPct(1) * metaFactor(p, "repair")) + "% 血量，之後每 " + REPAIR_CD + " 秒自動修復（滿血不浪費）"
+          ? "選到立刻修復共享防線 " + metaPctText(repairPct(1) * metaFactor(p, "repair")) + "% 血量，之後每 " + REPAIR_CD + " 秒自動修復" + (hasMeta(p, "repair", 12) ? "（滿血也會溢出轉護盾）" : "（滿血不浪費）")
           : "緊急修復升級：選到立刻修復 " + metaPctText(repairPct(cur + 1) * metaFactor(p, "repair")) + "%，之後每 " + REPAIR_CD + " 秒修復量 " + metaPctText(repairPct(cur) * metaFactor(p, "repair")) + "% → " + metaPctText(repairPct(cur + 1) * metaFactor(p, "repair")) + "%（目前 Lv." + cur + "）";
       },
       apply: function (p) {
@@ -1184,7 +1184,7 @@
       specials: ["暴擊使目標易傷 5 秒，受到所有傷害 +10%", "初始暴擊率 +15%（開局即有，不需抽卡）", "你造成的所有傷害都能暴擊（普攻、爆炸、閃電鏈、潮汐、大地震波、燃燒、毒傷、毒爆、爆燃等；只適用自己的傷害，不含隊友）"] },
     repair: { per: "緊急修復的回復量 +2.5%（冷卻固定 20 秒）",
       effect: function (lv) { return "緊急修復回復量 +" + metaPctText((metaFactorForLv(lv) - 1) * 100) + "%，冷卻仍固定 20 秒"; },
-      specials: ["觸發修復時，額外獲得實際修復量 25% 的防線護盾（受防線生命上限 100% 護盾上限約束）", "防線低於 35% 時，緊急修復冷卻速度變為 2 倍", "修復溢出全數轉護盾；生命滿也會繼續修復疊護盾，護盾上限為防線生命上限100%（聖光護盾無上限，可超過）"] },
+      specials: ["觸發修復時，額外獲得修復量 25% 的防線護盾（以完整修復量計算，滿血溢出也照算；受防線生命上限 100% 護盾上限約束）", "防線低於 35% 時，緊急修復冷卻速度變為 2 倍", "修復溢出全數轉護盾；生命滿也會繼續修復疊護盾，護盾上限為防線生命上限100%（聖光護盾無上限，可超過）"] },
     armor: { per: "防線加固每層的上限加成效果 +2.5%",
       effect: function (lv) { return "局內每層防線加固由上限 +40% 提升至 +" + metaPctText(40 * metaFactorForLv(lv)) + "%"; },
       specials: ["反傷：怪物攻擊防線時，你反擊該怪物「最大生命 10%＋你的攻擊力 200%」傷害（多人有此強化各自反擊；護盾擋下或無敵期間被攻擊也會反傷；反傷不吃暴擊、不觸發屬性效果）", "保命：防線受到致死傷害時，強制恢復到生命上限 30% 並無敵 3 秒；每位局外 Lv.8 以上的隊友提供 1 次，全隊共用、最多疊加 4 次（次數顯示在防線血條下方）", "最後防線：Lv.8 保命次數全部用完後，防線首次被打到 0 時保留 1 點並獲得上限 20% 護盾（受防線生命上限 100% 護盾上限約束，已超過則不增加），每局限一次（全隊取最高者）"] },
@@ -1268,7 +1268,7 @@
       rows: ["每擊殺 1 隻回復防線 2 點", "每殺回復 3 點", "每殺回復 4 點", "每殺回復 5 點", "每殺回復 6 點"] },
     crit: { base: "提升暴擊率，暴擊造成 2 倍傷害（初始暴擊率 5%）。",
       rows: ["暴擊率 +18%（5% → 23%）", "再 +18%（→ 41%）", "再 +18%（→ 59%）", "再 +18%（→ 77%）", "再 +18%（→ 90% 上限）"] },
-    repair: { base: "選到當下無視冷卻立刻修復一次，之後每 20 秒自動修復共享防線；滿血不浪費。局外 Lv.12 溢出全數轉護盾，生命滿也會繼續修復疊護盾，護盾上限為防線生命上限 100%（聖光護盾無上限，可超過；緊急修復超過上限的部分不累積）；護盾被打掉後會繼續補。",
+    repair: { base: "選到當下無視冷卻立刻修復一次，之後每 20 秒自動修復共享防線；滿血不浪費。局外 Lv.4 觸發修復時額外獲得完整修復量 25% 護盾（滿血溢出也照算）。局外 Lv.12 溢出全數轉護盾，生命滿也會繼續修復疊護盾，護盾上限為防線生命上限 100%（聖光護盾無上限，可超過；緊急修復超過上限的部分不累積）；護盾被打掉後會繼續補。",
       rows: ["每 20 秒修復防線上限 10%", "每 20 秒修復 15%", "每 20 秒修復 20%", "每 20 秒修復 25%", "每 20 秒修復 30%"] },
     armor: { base: "提升共享防線血量上限，並立即修復增加的部分，全隊共享，每層複利疊乘。",
       rows: ["防線上限 +40%（累計約 ×1.40）並修復增加部分", "再 +40%（累計約 ×1.96）", "再 +40%（累計約 ×2.74）", "再 +40%（累計約 ×3.84）", "再 +40%（累計約 ×5.38）"] },
@@ -2002,7 +2002,7 @@
           '<div class="status-line" id="saveStatus"></div>' +
         "</div>" +
         '<div class="stack"><button class="big-btn" id="btnMetaBack" type="button">返回首頁</button></div>' +
-        '<div class="version-line" style="text-align:center">v2026-12-24.5 · 疾風保底循環／保底專精</div>' +
+        '<div class="version-line" style="text-align:center">v2026-12-24.6 · 緊急修復 Lv.4 護盾改版</div>' +
       "</div>"
     );
     el.screen.scrollTop = oldScroll;
@@ -2471,7 +2471,7 @@
           '<div class="row"><span class="dot">5</span><span>每局依到達波數獲得<b>錢錢</b>，普通通關 800、精英 1400、噩夢 2400。用錢錢在「技能卡強化」把 17 張卡升到 Lv.15（首頁、大廳、結算畫面都能開）；每升 4 級解鎖特殊強化，任何卡升級也會增加普攻攻擊力。</span></div>' +
           '<div class="row"><span class="dot">6</span><span><b>難度與無盡</b>：普通通關解鎖精英、精英通關解鎖噩夢，房主在大廳選難度。通關 10 波後可選<b>進入無盡</b>，第 11 波起怪物持續變強、每 4 波 Boss，看全隊能守到第幾波；無盡每守滿一波 +120 錢錢（依難度倍率），結束時一次結算。</span></div>' +
         "</div>" +
-        '<div class="version-line">v2026-12-24.5 · 疾風保底循環／保底專精</div>' +
+        '<div class="version-line">v2026-12-24.6 · 緊急修復 Lv.4 護盾改版</div>' +
       "</div>"
     );
     Array.prototype.forEach.call(document.querySelectorAll("#equipGrid .equip-card"), function (card) {
@@ -3558,7 +3558,9 @@
        （含聖光推超過）時保持就緒（repairCd=0），護盾被打到 100% 以下或
        生命受損後，就緒狀態或冷卻完成時立刻再補。
      - 沒有 Lv.12：滿血（缺血 < 1）不發動、保持就緒等受傷，不浪費這次修復。
-     - 局外 Lv.4：實際修復時額外獲得修復量 25% 護盾（同受 100% 上限約束）。 */
+     - 局外 Lv.4：觸發修復時額外獲得完整修復量 rawHeal 的 25% 護盾
+       （不論實際補到多少生命、是否滿血溢出；同受 100% 上限約束；
+       修復未觸發/保持就緒時不獲得）。 */
   function triggerEmergencyRepair(p, fromPick) {
     if (!S || !p || !p.repairLv || S.fenceHp <= 0) return false;
     var missing = S.fenceMax - S.fenceHp;
@@ -3574,7 +3576,7 @@
     var rawHeal = S.fenceMax * repairPct(p.repairLv) / 100 * metaFactor(p, "repair");
     var repairRes = healFence(rawHeal, overflowToShield);
     var shieldGain = repairRes.shield;
-    if (hasMeta(p, "repair", 4)) shieldGain += addFenceShield(repairRes.healed * 0.25);
+    if (hasMeta(p, "repair", 4)) shieldGain += addFenceShield(rawHeal * 0.25); // Lv.4 以完整修復量 rawHeal 計算，滿血溢出也照算
     p.repairCd = REPAIR_CD;
     pushFx({ k: "heal", amt: Math.round(repairRes.healed), shield: Math.round(shieldGain), x: clamp(p.x, 70, W - 70), name: p.name });
     return true;
@@ -4550,7 +4552,9 @@
       case "repair": {
         var rLv = me.repairLv || count, rCd = me.repairCd || 0;
         return "緊急修復 Lv." + rLv + "：選到立刻修復一次，之後每 " + REPAIR_CD + " 秒自動修復共享防線 " + metaPctText(repairPct(rLv) * metaFactor(me, "repair")) + "% 血量。" +
-          (rCd > 0 ? "冷卻剩餘約 " + Math.ceil(rCd) + " 秒。" : "冷卻已完成，防線受傷時立即觸發（滿血不浪費）。");
+          (rCd > 0 ? "冷卻剩餘約 " + Math.ceil(rCd) + " 秒。"
+            : hasMeta(me, "repair", 12) ? "冷卻已完成，滿血也會繼續修復疊護盾（上限為生命上限 100%）。"
+            : "冷卻已完成，防線受傷時立即觸發（滿血不浪費）。");
       }
       case "armor": return "共享防線血量上限目前 " + (snap ? snap.fenceMax : "—") + (snap && snap.fenceShield ? "，護盾 " + Math.ceil(snap.fenceShield) : "") + "，已加固 " + count + " / 5 層（每層上限 +" + metaPctText(40 * metaFactor(me, "armor")) + "% 並修復增加的部分）。" +
         (snap && snap.armorLivesMax ? "全隊保命剩餘 " + snap.armorLives + " / " + snap.armorLivesMax + " 次。" : "") +
