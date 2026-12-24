@@ -1064,7 +1064,7 @@
       desc: function (p) { return p.galeLv === 0 ? "你的子彈飛行速度提升，命中時有機率額外射出一發" : "子彈更快、額外射擊機率提升（目前 Lv." + p.galeLv + "）"; },
       apply: function (p) { p.galeLv += 1; } },
     { id: "earth", name: "大地彈頭", icon: "mountain", color: "#d4a373", weight: 7, max: 5, element: true, short: "近防線強力擊退",
-      desc: function (p) { return p.earthLv === 0 ? "怪物接近防線 1/3 範圍內時，你的子彈命中會強力擊退並短暫定身，震波推開周圍敵人，卡在門口也會被推離並打斷攻擊；較遠處只有小幅擊退" : "怪物接近防線 1/3 範圍內的擊退距離、定身與震波提升（目前 Lv." + p.earthLv + "）"; },
+      desc: function (p) { return p.earthLv === 0 ? "怪物接近防線 1/3 範圍內時，你的子彈命中會強力擊退並短暫定身，震波推開周圍敵人，卡在門口也會被推離並打斷攻擊；較遠處只有小幅擊退。每隻怪物擊退冷卻 1.5 秒，冷卻中只吃傷害不擊退" : "怪物接近防線 1/3 範圍內的擊退距離、定身與震波提升（目前 Lv." + p.earthLv + "）；每隻怪物擊退冷卻 1.5 秒"; },
       apply: function (p) { p.earthLv += 1; } },
     { id: "tide", name: "潮汐彈頭", icon: "waves", color: "#38bdf8", weight: 7, max: 5, element: true, short: "身後傘狀濺射",
       desc: function (p) { return p.tideLv === 0 ? "你的子彈命中時水花往怪物身後傘狀濺射，傷害牠後方扇形範圍內的敵人（越遠傷害越低）" : "傘狀濺射範圍、角度與傷害提升（目前 Lv." + p.tideLv + "）"; },
@@ -1243,7 +1243,7 @@
              "最多 9 層，每層 0.8%/秒；毒爆 5.1%"] },
     gale: { base: "子彈飛行速度提升，命中時有機率從同欄位額外再射出一發。",
       rows: ["彈速 +9%，命中 18% 機率額外射一發", "彈速 +18%，額外射擊機率 24%", "彈速 +27%，機率 30%", "彈速 +36%，機率 36%", "彈速 +45%，機率 42%"] },
-    earth: { base: "怪物逼近防線 1/3 範圍內時，命中強力擊退並定身，震波推開周圍敵人，卡在門口也會被推離並打斷攻擊；較遠處只有小幅擊退與弱震波（Boss 擊退與定身大幅減弱）。",
+    earth: { base: "怪物逼近防線 1/3 範圍內時，命中強力擊退並定身，震波推開周圍敵人，卡在門口也會被推離並打斷攻擊；較遠處只有小幅擊退與弱震波（Boss 擊退與定身大幅減弱）。每隻怪物被擊退後有 1.5 秒擊退冷卻（Boss 相同、多人裝備大地共用同一冷卻，不可輪流推），冷卻期間被大地命中只吃傷害，不擊退也不定身/打斷。",
       rows: ["近區擊退約 58 距離、定身 0.28 秒；震波半徑約 56，傷害攻擊力 22%",
              "近區擊退約 84、定身 0.34 秒；震波半徑約 68，傷害 28%",
              "近區擊退約 115、定身 0.40 秒；震波半徑約 80，傷害 34%",
@@ -1347,6 +1347,12 @@
   function rewardForRun(won, wave, diffIdx, endless) {
     return rewardBreakdown(won ? "won" : "lost", wave, diffIdx, endless).amount;
   }
+  /* 全技能滿級後升等自動給錢：每次升等 (30 + 目前波數×2) × 難度結算倍率，四捨五入。
+     例：噩夢第 48 波 = (30+96)×3 = 378。 */
+  function maxedLevelMoney(wave, diffIdx) {
+    var w = Math.max(1, Math.floor(+wave || 1));
+    return Math.round((30 + w * 2) * difficultyOf(diffIdx).reward);
+  }
   function sanitizePendingClaim(data) {
     if (!data || typeof data !== "object" || !data.runId) return null;
     return {
@@ -1359,6 +1365,7 @@
   }
   function loadMetaSave() {
     var fallback = { money: 0, upgrades: sanitizeMeta(null), claims: {}, claimOrder: [],
+      maxedClaims: {},
       unlockedDifficulty: 0, bestEndlessWave: 0, selectedDifficulty: 0, pendingClaim: null };
     try {
       var raw = window.localStorage && window.localStorage.getItem("tdcoop.meta.v1");
@@ -1373,6 +1380,13 @@
           order.push(String(runId).slice(0, 80));
         });
       }
+      var maxedClaims = {};
+      if (data.maxedClaims && typeof data.maxedClaims === "object") {
+        Object.keys(data.maxedClaims).slice(-100).forEach(function (runId) {
+          maxedClaims[String(runId).slice(0, 80)] =
+            clamp(Math.floor(+data.maxedClaims[runId] || 0), 0, 999999999);
+        });
+      }
       var unlocked = sanitizeDifficulty(data.unlockedDifficulty);
       // 舊版存檔遷移：曾領過通關 800 的玩家視為已通關普通，直接解鎖精英
       if (unlocked < 1 && Object.keys(claims).some(function (k) { return claims[k] === META_WIN_REWARD; })) unlocked = 1;
@@ -1382,6 +1396,7 @@
         upgrades: sanitizeMeta(data.upgrades),
         claims: claims,
         claimOrder: order,
+        maxedClaims: maxedClaims,
         unlockedDifficulty: unlocked,
         bestEndlessWave: bestEndless > MAX_WAVE ? clamp(bestEndless, MAX_WAVE + 1, 999) : 0,
         selectedDifficulty: Math.min(sanitizeDifficulty(data.selectedDifficulty), unlocked),
@@ -1457,6 +1472,32 @@
     if (metaSave.pendingClaim && metaSave.pendingClaim.runId === runId) metaSave.pendingClaim = null;
     saveMeta();
     return { amount: amount, total: metaSave.money, already: false, breakdown: breakdown };
+  }
+  /* 滿級升等錢入帳：房主權威累計每位玩家本局已發放總額（快照 maxedMoney），
+     各裝置只領「累計總額 - 本機已領」的差額並存檔。同一升等只發一次；
+     斷線/重連/重複快照都只會補領未領差額，不會重複入帳。 */
+  function claimMaxedMoney(snapIn) {
+    if (!snapIn || !snapIn.runId || !snapIn.players) return 0;
+    var me = null;
+    for (var i = 0; i < snapIn.players.length; i++) {
+      if (snapIn.players[i].id === myId) { me = snapIn.players[i]; break; }
+    }
+    if (!me) return 0;
+    var granted = clamp(Math.floor(+me.maxedMoney || 0), 0, 999999999);
+    if (!granted) return 0;
+    if (!metaSave.maxedClaims || typeof metaSave.maxedClaims !== "object") metaSave.maxedClaims = {};
+    var runId = String(snapIn.runId).slice(0, 80);
+    var claimed = clamp(Math.floor(+metaSave.maxedClaims[runId] || 0), 0, 999999999);
+    if (granted <= claimed) return 0;
+    var amount = granted - claimed;
+    metaSave.maxedClaims[runId] = granted;
+    var keys = Object.keys(metaSave.maxedClaims);
+    while (keys.length > 100) delete metaSave.maxedClaims[keys.shift()];
+    metaSave.money = clamp(metaSave.money + amount, 0, 999999999);
+    saveMeta();
+    toast("全技能滿級，升等 +" + amount.toLocaleString("zh-TW") + " 錢（目前總額 " +
+      metaSave.money.toLocaleString("zh-TW") + "）", 3200);
+    return amount;
   }
   function metaSummaryText(meta) {
     var clean = sanitizeMeta(meta);
@@ -1565,6 +1606,7 @@
       x: W / 2 + (id - 1) * 70 - 105, targetX: W / 2 + (id - 1) * 70 - 105,
       aim: -Math.PI / 2, recoil: 0, muzzle: 0, fireCd: rand(0.1, 0.4),
       level: 1, xp: 0, xpNext: xpForLevel(1), pending: 0, choosing: false, choices: [],
+      maxedMoney: 0, // 本局全技能滿級後升等已發放的錢錢累計（房主權威，快照同步）
       atk: 16 * (1 + atkBonus / 100), basicAtkBonus: atkBonus, meta: cleanMeta,
       shotCount: 0, rapidUntil: 0, killHasteUntil: 0, levelHasteUntil: 0,
       fireRate: 2.6, projectiles: 1, pierce: 0,
@@ -1946,7 +1988,7 @@
           '<div class="status-line" id="saveStatus"></div>' +
         "</div>" +
         '<div class="stack"><button class="big-btn" id="btnMetaBack" type="button">返回首頁</button></div>' +
-        '<div class="version-line" style="text-align:center">v2026-12-24.2 · 緊急修復護盾上限100%</div>' +
+        '<div class="version-line" style="text-align:center">v2026-12-24.3 · 滿級升等給錢／大地擊退冷卻1.5秒</div>' +
       "</div>"
     );
     el.screen.scrollTop = oldScroll;
@@ -2415,7 +2457,7 @@
           '<div class="row"><span class="dot">5</span><span>每局依到達波數獲得<b>錢錢</b>，普通通關 800、精英 1400、噩夢 2400。用錢錢在「技能卡強化」把 17 張卡升到 Lv.15（首頁、大廳、結算畫面都能開）；每升 4 級解鎖特殊強化，任何卡升級也會增加普攻攻擊力。</span></div>' +
           '<div class="row"><span class="dot">6</span><span><b>難度與無盡</b>：普通通關解鎖精英、精英通關解鎖噩夢，房主在大廳選難度。通關 10 波後可選<b>進入無盡</b>，第 11 波起怪物持續變強、每 4 波 Boss，看全隊能守到第幾波；無盡每守滿一波 +120 錢錢（依難度倍率），結束時一次結算。</span></div>' +
         "</div>" +
-        '<div class="version-line">v2026-12-24.2 · 緊急修復護盾上限100%</div>' +
+        '<div class="version-line">v2026-12-24.3 · 滿級升等給錢／大地擊退冷卻1.5秒</div>' +
       "</div>"
     );
     Array.prototype.forEach.call(document.querySelectorAll("#equipGrid .equip-card"), function (card) {
@@ -2929,7 +2971,8 @@
           r3(p.crit), p.kills, r3(p.xpMul), p.skillCounts,
           p.flameLv || 0, p.poisonLv || 0, p.galeLv || 0, p.earthLv || 0, p.tideLv || 0, p.holyLv || 0,
           sanitizeEquip(p.equip), p.repairLv || 0, r1(p.repairCd || 0),
-          SKILLS.map(function (sk) { return metaLvOf(p, sk.id); }), r3(p.basicAtkBonus || basicAtkBonus(p))];
+          SKILLS.map(function (sk) { return metaLvOf(p, sk.id); }), r3(p.basicAtkBonus || basicAtkBonus(p)),
+          Math.floor(p.maxedMoney || 0)];
       }),
       en: s.enemies.map(function (e) {
         return [e.id, ENEMY_ORDER.indexOf(e.type), Math.round(e.x), Math.round(e.y), e.r,
@@ -2967,7 +3010,8 @@
             SKILLS.forEach(function (sk, idx) { out[sk.id] = a[33] ? a[33][idx] : 0; });
             return out;
           })()),
-          basicAtkBonus: a[34] || 0 };
+          basicAtkBonus: a[34] || 0,
+          maxedMoney: Math.max(0, Math.floor(+a[35] || 0)) };
       }),
       enemies: (c.en || []).map(function (a) {
         return { id: a[0], type: ENEMY_ORDER[a[1]] || "slime", x: a[2], y: a[3], r: a[4],
@@ -3178,6 +3222,7 @@
       if (msg.seq) lastHostSeq = msg.seq;
       snap = decodeSnap(msg.s);
       snapAt = performance.now();
+      claimMaxedMoney(snap); // 滿級升等錢補領差額（重連/重複快照不重複入帳）
       roomDifficulty = snap.difficulty;
       if (snap.endless) {
         var pend = metaSave.pendingClaim;
@@ -3296,6 +3341,7 @@
   }
   function enterGameScreen() {
     closePrepModal();
+    el.skillSheet.classList.remove("open"); skillSheetKey = "";
     screen = "game";
     skillDetailId = ""; prevSkillCounts = null; skillFlashId = "";
     hudCache = {};
@@ -3374,9 +3420,29 @@
       p.xpNext = xpForLevel(p.level);
     }
     if (leveled && hasMeta(p, "xp", 8)) p.levelHasteUntil = S.time + 3;
-    if (p.pending > 0 && !p.choosing && S.phase === "playing") {
-      p.choosing = true;
-      p.choices = pickChoices(p);
+    settlePendingLevels(p, leveled);
+  }
+  /* 待選升等結算（房主權威）：卡池還有未滿技能就正常跳三選一；
+     卡池 11 張（8 通用＋3 裝備屬性）全 5 層時不再跳選卡（舊版會卡在選技能中），
+     佇列裡所有待選升等一次轉成錢錢，金額依目前波數與難度，累計進 p.maxedMoney
+     經快照同步給該玩家入帳（見 claimMaxedMoney）。 */
+  function settlePendingLevels(p, leveled) {
+    if (!S || S.phase !== "playing" || !p || p.pending <= 0) return;
+    if (skillPool(p).length === 0) {
+      var count = p.pending;
+      var total = maxedLevelMoney(S.wave, S.difficulty) * count;
+      p.pending = 0; p.choosing = false; p.choices = [];
+      p.maxedMoney = (p.maxedMoney || 0) + total;
+      pushFx({ k: "burst", x: p.x, y: TURRET_ROWS[p.id - 1] - 44, color: "#ffd94d", n: 26 });
+      pushFx({ k: "floater", x: p.x, y: TURRET_ROWS[p.id - 1] - 84,
+        text: p.name + " 全技能滿級，升等 +" + total + " 錢" + (count > 1 ? "（×" + count + "）" : ""),
+        color: "#ffd94d", size: 17 });
+      return;
+    }
+    if (p.choosing && p.choices.length) return; // 已在選卡，等玩家選完再結算下一筆
+    p.choosing = true;
+    p.choices = pickChoices(p);
+    if (leveled) {
       pushFx({ k: "burst", x: p.x, y: TURRET_ROWS[p.id - 1] - 44, color: "#ffd94d", n: 26 });
       pushFx({ k: "floater", x: p.x, y: TURRET_ROWS[p.id - 1] - 84, text: p.name + " 升等！", color: COLORS[p.id - 1], size: 17 });
     }
@@ -3439,11 +3505,9 @@
     p.pending = Math.max(0, p.pending - 1);
     pushFx({ k: "floater", x: p.x, y: TURRET_ROWS[p.id - 1] - 80, text: s.name + "！", color: COLORS[p.id - 1], size: 18 });
     if (s.id === "armor") pushFx({ k: "heal" }); // 緊急修復的選到即時修復在 apply 內觸發並自帶 heal 特效
-    if (p.pending > 0) {
-      p.choices = pickChoices(p); // 還在選技能狀態，換下一組三選一
-    } else {
-      p.choosing = false; p.choices = [];
-    }
+    p.choosing = false; p.choices = [];
+    // 還在選技能狀態：換下一組三選一；剛選到最後一張滿級則剩餘待選一次轉錢，不卡選卡
+    if (p.pending > 0) settlePendingLevels(p, false);
   }
 
   /* 護盾上限依來源區分：緊急修復（Lv.12 溢出＋Lv.4 額外 25%）與防線加固
@@ -3780,8 +3844,10 @@
      還在較遠 2/3 區域時只有小幅擊退，不在遠處把怪推太遠。
      擊退 = 立即位移 + 擊退速度（怪物更新時無論是否卡在防線門口都套用），
      門口怪物屬近區，必被推離防線且攻擊節奏重置。
-     同一隻怪物 0.6 秒內不重複吃大地擊退/定身，避免多重射擊永久鎖死；
-     Boss 擊退與定身大幅減弱但不完全無效。 */
+     每隻怪物被大地擊退後有 1.5 秒全域冷卻（記在怪物身上，多人裝備大地共用，
+     不可輪流推；Boss 與小怪一樣）：冷卻期間被大地命中只吃傷害，
+     不擊退、也不定身/緩速/打斷攻擊，震波擊退同理。 */
+  var EARTH_KB_CD = 1.5; // 每隻怪物的大地擊退冷卻秒數（全域共用）
   var EARTH_KNOCK_DECAY = 320;
   var EARTH_ZONE_Y = FENCE_Y * 2 / 3; // 近防線 1/3 區界線（約 y=397）
   var EARTH_FAR_SCALE = 0.4; // 遠區擊退/定身/震波弱化倍率
@@ -3797,7 +3863,7 @@
     var lv = owner.earthLv;
     var boss = e.type === "boss";
     var near = earthNearZoneY(e.y, e.r);
-    e.earthKbUntil = S.time + 0.6;
+    e.earthKbUntil = S.time + EARTH_KB_CD;
     var factor = metaFactor(owner, "earth");
     var power = (direct ? 130 + lv * 38 : 80 + lv * 22) * factor;
     var shove = (direct ? 10 + lv * 4 : 5 + lv * 2) * factor;
@@ -4213,6 +4279,7 @@
           xpMul: Math.round(p.xpMul * 100) / 100,
           repairLv: p.repairLv || 0, repairCd: Math.round((p.repairCd || 0) * 10) / 10,
           meta: sanitizeMeta(p.meta), basicAtkBonus: p.basicAtkBonus || basicAtkBonus(p),
+          maxedMoney: Math.floor(p.maxedMoney || 0),
           skillCounts: p.skillCounts
         };
       }),
@@ -4246,9 +4313,14 @@
       simUpdate(dt);
       if (!S || S.phase !== "playing") break;
     }
+    // 安全掃描：任何待選升等都即時結算（全滿轉錢／未滿跳卡），不卡選技能中
+    if (S && S.phase === "playing") {
+      S.players.forEach(function (pl) { if (pl.pending > 0) settlePendingLevels(pl, false); });
+    }
     // 房主本地也走同一套特效/HUD 路徑
     var localSnap = makeSnap();
     snap = localSnap; snapAt = performance.now();
+    claimMaxedMoney(localSnap); // 房主/單人自己的滿級升等錢直接入帳存檔
     applySnapFx(localSnap);
     snapCd -= dt; // 廣播維持 12Hz 真實時間，2 倍速不增加聯機頻寬
     if (role === "host" && snapCd <= 0) {
@@ -4344,7 +4416,7 @@
       case "flame": return "烈焰 Lv." + me.flameLv + "：命中疊 1 層燃燒（最多 " + flameMaxStacks(me.flameLv) + " 層、重複命中刷新 " + burnDurationFor(me.flameLv).toFixed(1) + " 秒），每層每秒造成攻擊力 " + Math.round(flamePerStackPct(me.flameLv) * metaFactor(me, "flame") * 100) + "% 傷害；燃燒中的怪物死亡時爆燃，對周圍造成攻擊力 " + Math.round(flameCombustionPct(me.flameLv) * metaFactor(me, "flame") * (hasMeta(me, "flame", 4) ? 1.6 : 1) * 100) + "% 傷害並點燃牠們 " + (hasMeta(me, "flame", 4) ? 3 : 2) + " 層，可連鎖清群。";
       case "poison": return "劇毒 Lv." + me.poisonLv + "：命中疊 1 層毒（最多 " + (4 + me.poisonLv + (hasMeta(me, "poison", 8) ? 3 : 0)) + " 層、持續 3 秒可刷新），每層每秒造成怪物最大生命 " + metaPctText(poisonPerStackPct(me.poisonLv) * metaFactor(me, "poison") * 100) + "% 傷害（Boss 有上限）；疊滿觸發毒爆，造成最大生命 " + metaPctText(poisonBurstPct(me.poisonLv) * metaFactor(me, "poison") * 100) + "% 傷害並濺射周圍一半，毒層減半。";
       case "gale": return "疾風 Lv." + me.galeLv + "：子彈飛行速度 +" + Math.round(me.galeLv * 9) + "%，命中時有 " + Math.round(galeChance(me) * 100) + "% 機率額外射出一發。";
-      case "earth": return "大地 Lv." + me.earthLv + "：怪物接近防線 1/3 範圍內擊退大幅增強，命中擊退約 " + earthPushPx(me.earthLv, true, me) + " 距離並短暫定身（Boss 大幅減弱但仍會被推開），強震波推開周圍敵人並造成約 " + Math.round((0.16 + me.earthLv * 0.06) * 100) + "% 攻擊力，卡在防線門口也會被推離並打斷攻擊；較遠處只有約 " + earthPushPx(me.earthLv, false, me) + " 距離的小幅擊退與弱震波。";
+      case "earth": return "大地 Lv." + me.earthLv + "：怪物接近防線 1/3 範圍內擊退大幅增強，命中擊退約 " + earthPushPx(me.earthLv, true, me) + " 距離並短暫定身（Boss 大幅減弱但仍會被推開），強震波推開周圍敵人並造成約 " + Math.round((0.16 + me.earthLv * 0.06) * 100) + "% 攻擊力，卡在防線門口也會被推離並打斷攻擊；較遠處只有約 " + earthPushPx(me.earthLv, false, me) + " 距離的小幅擊退與弱震波。每隻怪物擊退冷卻 1.5 秒（多人共用），冷卻中只吃傷害不擊退。";
       case "tide": return "潮汐 Lv." + me.tideLv + "：命中時水花往怪物身後傘狀濺射，扇形約 " + Math.round(tideHalfDeg(me.tideLv, me) * 2) + " 度、射程約 " + Math.round(tideRange(me.tideLv, me)) + "，對扇形內敵人造成約 " + Math.round((0.38 + me.tideLv * 0.09) * metaFactor(me, "tide") * 100) + "% 攻擊力（越遠越低），身前與角度外不受傷。";
       case "holy": return "聖光 Lv." + me.holyLv + "：你擊殺怪物時回復共享防線 " + holyHealAmt(me.holyLv, me).toFixed(2).replace(/\.00$/, "") + " 點血量，不增加任何傷害。";
       case "crit": return "目前暴擊率 " + Math.round(me.crit * 100) + "%" + (hasMeta(me, "crit", 8) ? "（含局外 Lv.8 初始 +15%）" : "") + "，暴擊造成 " + critDamageMul(me).toFixed(2).replace(/0$/, "") + " 倍傷害並有專屬音效。" + (hasMeta(me, "crit", 12) ? "局外 Lv.12：你造成的所有傷害都能暴擊（普攻、爆炸、閃電鏈、潮汐、大地震波、燃燒、毒傷、毒爆、爆燃等；只適用自己的傷害，不含隊友）。" : "");
@@ -4441,12 +4513,13 @@
 
   function maybeShowSkillSheet() {
     if (screen !== "game" || !snap || snap.phase !== "playing") {
-      if (skillSheetKey) { skillSheetKey = ""; el.skillSheet.classList.remove("open"); }
+      skillSheetKey = ""; el.skillSheet.classList.remove("open");
       return;
     }
     var me = meView();
     if (!me || !me.choosing || !me.choices || !me.choices.length) {
-      if (skillSheetKey) { skillSheetKey = ""; el.skillSheet.classList.remove("open"); }
+      // 全技能滿級升等已轉錢（choosing=false）：面板確實關閉，不卡選卡畫面
+      skillSheetKey = ""; el.skillSheet.classList.remove("open");
       return;
     }
     var key = me.level + ":" + me.pending + ":" + me.choices.join(",");
@@ -5541,6 +5614,7 @@
         pauseBtn: el.btnPause ? { text: el.btnPause.textContent, hidden: el.btnPause.hidden } : null,
         net: { routesUp: routesUp(), guestRouteIdx: guestRouteIdx, reconnecting: reconnecting },
         status: ($("statusLine") ? $("statusLine").textContent : ""),
+        toast: el.toast ? el.toast.textContent : "",
         equip: myEquip.slice(),
         prep: prepState ? { kind: prepState.kind, draft: prepState.draft.slice(), detailId: prepState.detailId,
           open: !!($("prepModal") && $("prepModal").classList.contains("open")) } : null,
@@ -5548,7 +5622,8 @@
           money: metaSave.money, upgrades: sanitizeMeta(metaSave.upgrades),
           totalLevels: metaTotalLevels(metaSave.upgrades),
           basicAtkBonus: basicAtkBonusForMeta(metaSave.upgrades),
-          claims: Object.keys(metaSave.claims || {}).length
+          claims: Object.keys(metaSave.claims || {}).length,
+          maxedClaims: metaSave.maxedClaims || {}
         },
         runId: currentRunId,
         difficulty: roomDifficulty, selectedDifficulty: selectedDifficulty,
@@ -5568,6 +5643,7 @@
           bullets: snap.bullets.map(function (b) { return { owner: b.owner, x: b.x, y: b.y, vx: b.vx, vy: b.vy }; }),
           players: snap.players.map(function (p) {
             return { id: p.id, name: p.name, x: p.x, level: p.level, choosing: p.choosing, online: p.online, choices: p.choices, skillCounts: p.skillCounts,
+              pending: p.pending, maxedMoney: p.maxedMoney || 0,
               atk: p.atk, fireRate: p.fireRate, crit: p.crit, xpMul: p.xpMul,
               repairLv: p.repairLv || 0, repairCd: p.repairCd || 0,
               meta: sanitizeMeta(p.meta), basicAtkBonus: p.basicAtkBonus || basicAtkBonus(p),
@@ -5622,6 +5698,17 @@
     reroll: function () { rerollSkill(); },
     forceXp: function (n, id) {
       if (S) { var p = simPlayer(id || myId); if (p) gainXp(p, n || 50); }
+    },
+    maxedMoneyCalc: function (wave, diffIdx) { return maxedLevelMoney(wave, diffIdx); },
+    tuneRun: function (props) {
+      if (!S || !props) return null;
+      if (typeof props.wave === "number") {
+        S.wave = Math.max(1, Math.floor(props.wave));
+        S.time = (S.wave - 1) * WAVE_LEN + 1; S.waveStartedAt = S.time;
+      }
+      if (typeof props.difficulty === "number") S.difficulty = sanitizeDifficulty(props.difficulty);
+      if (typeof props.endless === "boolean") S.endless = props.endless;
+      return { wave: S.wave, difficulty: S.difficulty, endless: S.endless };
     },
     win: function () { if (S) endRun(true); },
     setWaveTime: function (t) { if (S) S.time = t; },
@@ -5699,6 +5786,7 @@
         enemies: S ? S.enemies.map(function (e) {
           return { id: e.id, type: e.type, x: Math.round(e.x), y: Math.round(e.y),
             hp: Math.round(e.hp), maxHp: Math.round(e.maxHp), dead: !!e.dead,
+            knock: Math.round(e.knock || 0), earthKbUntil: e.earthKbUntil || 0,
             burnStacks: e.burnStacks || 0, burnMax: e.burnMax || 0, burnOwner: e.burnOwner || 0,
             poisonStacks: e.poisonStacks || 0, poisonMax: e.poisonMax || 0, poisonOwner: e.poisonOwner || 0,
             burnAcc: Math.round((e.burnAcc || 0) * 1000) / 1000, poisonAcc: Math.round((e.poisonAcc || 0) * 1000) / 1000 };
@@ -5708,6 +5796,16 @@
             meta: sanitizeMeta(p.meta), skillCounts: p.skillCounts };
         }) : []
       };
+    },
+    earthKnock: function (enemyId, playerId, direct) {
+      if (!S) return null;
+      var e = null; S.enemies.forEach(function (x) { if (x.id === enemyId) e = x; });
+      var p = simPlayer(playerId || myId);
+      if (!e || !p) return null;
+      var before = { y: e.y, knock: e.knock, stunUntil: e.stunUntil || 0, atkCd: e.atkCd };
+      applyEarthKnock(e, p, direct !== false);
+      return { time: S.time, before: before,
+        after: { y: e.y, knock: e.knock, stunUntil: e.stunUntil || 0, atkCd: e.atkCd, earthKbUntil: e.earthKbUntil || 0 } };
     },
     applyBurn: function (enemyId, stacks, playerId) {
       if (!S) return null;
