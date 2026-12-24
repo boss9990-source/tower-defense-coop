@@ -402,6 +402,17 @@
     font-size: 10px; font-weight: 900; line-height: 1; pointer-events: none;
   }
   .skill-slot.ready { box-shadow: 0 0 0 2px rgba(143,227,136,.95), 0 0 12px 2px rgba(143,227,136,.55); }
+  .skill-slot .gale-pips {
+    position: absolute; left: 50%; bottom: 2.5px; transform: translateX(-50%);
+    display: flex; gap: 2.5px; pointer-events: none;
+  }
+  .skill-slot .gale-pips span {
+    width: 4.5px; height: 4.5px; border-radius: 50%;
+    background: rgba(255,255,255,.22); border: 1px solid rgba(45,212,191,.45);
+  }
+  .skill-slot .gale-pips span.on { background: #2dd4bf; box-shadow: 0 0 4px rgba(45,212,191,.9); }
+  .skill-slot .gale-pips.full span.on { background: #5ff5dd; box-shadow: 0 0 6px rgba(95,245,221,1); }
+  .skill-slot.gale-ready { box-shadow: 0 0 0 2px rgba(45,212,191,.95), 0 0 12px 2px rgba(45,212,191,.55); }
   .skill-slot.new { animation: skillNew 1.7s ease; }
   @keyframes skillNew {
     0%, 100% { transform: scale(1); box-shadow: 0 3px 9px rgba(0,0,0,.35); }
@@ -1062,8 +1073,8 @@
     { id: "poison", name: "劇毒彈頭", icon: "skull", color: "#a3e635", weight: 6, max: 5, element: true, short: "最大生命%毒傷＋疊滿毒爆",
       desc: function (p) { var lv = p.poisonLv + 1; return "命中疊毒（最多 " + (4 + lv + (hasMeta(p, "poison", 8) ? 3 : 0)) + " 層），每層每秒造成怪物最大生命 " + metaPctText(poisonPerStackPct(lv) * metaFactor(p, "poison") * 100) + "% 傷害（Boss 有上限），專溶高血量怪物；疊滿觸發毒爆，造成最大生命 " + metaPctText(poisonBurstPct(lv) * metaFactor(p, "poison") * 100) + "% 傷害並濺射周圍，毒層減半" + (p.poisonLv > 0 ? "（目前 Lv." + p.poisonLv + "）" : ""); },
       apply: function (p) { p.poisonLv += 1; } },
-    { id: "gale", name: "疾風彈頭", icon: "wind", color: "#2dd4bf", weight: 7, max: 5, element: true, short: "彈速提升＋連射",
-      desc: function (p) { return p.galeLv === 0 ? "你的子彈飛行速度提升，命中時有機率額外射出一發" : "子彈更快、額外射擊機率提升（目前 Lv." + p.galeLv + "）"; },
+    { id: "gale", name: "疾風彈頭", icon: "wind", color: "#2dd4bf", weight: 7, max: 5, element: true, short: "彈速＋保底連射",
+      desc: function (p) { return p.galeLv === 0 ? "子彈更快；每 5 次命中保底額外射一發，前 4 次有機率額外射擊" : "子彈更快、額外射擊機率提升，保底計數不重置（目前 Lv." + p.galeLv + "）"; },
       apply: function (p) { p.galeLv += 1; } },
     { id: "earth", name: "大地彈頭", icon: "mountain", color: "#d4a373", weight: 7, max: 5, element: true, short: "近防線強力擊退",
       desc: function (p) { return p.earthLv === 0 ? "怪物接近防線 1/3 範圍內時，你的子彈命中會強力擊退並短暫定身，震波推開周圍敵人，卡在門口也會被推離並打斷攻擊；較遠處擊退與震波永遠弱化、只有小幅擊退。每隻怪物擊退冷卻 1.5 秒，冷卻中只吃傷害不擊退" : "怪物接近防線 1/3 範圍內的擊退距離、定身與震波提升（目前 Lv." + p.earthLv + "）；每隻怪物擊退冷卻 1.5 秒"; },
@@ -1197,7 +1208,7 @@
       specials: ["中毒怪物死亡時，將一半毒層傳染給周圍怪物", "劇毒可疊層數上限 +3（更容易疊滿觸發毒爆）", "每次毒傷 25% 機率造成雙倍傷害"] },
     gale: { per: "疾風額外射擊機率 +0.5 個百分點",
       effect: function (lv) { return "疾風額外射擊機率額外 +" + metaPctText(lv * 0.5 + (lv >= 15 ? 2 : 0)) + " 個百分點"; },
-      specials: ["疾風額外射出的子彈傷害 +50%", "移動砲台時射速 +20%", "疾風觸發時 35% 機率再追加一發額外射擊"] },
+      specials: ["保底額外彈傷害 +100%", "站定不動 0.5 秒後射速 +20%", "保底觸發時額外射 2 發"] },
     earth: { per: "大地擊退距離與推力 +2.5%",
       effect: function (lv) { return "大地擊退距離與推力 +" + metaPctText((metaFactorForLv(lv) - 1) * 100) + "%"; },
       specials: ["近防線區擊退同時緩速怪物，拖慢牠重新逼近", "震波範圍 +40%（遠區擊退與震波永遠弱化：遠區震波半徑與傷害仍弱化，只擴大範圍，不變成近區強度）", "對 Boss 的擊退與定身效果翻倍"] },
@@ -1214,7 +1225,7 @@
      boom 半徑 52+16lv／傷害 45+13lv%、frost 緩速 1-max(.38,.78-.09lv)／持續 1.1+.35lv 秒、
      chain 跳 lv 隻／每跳 40+10lv%、flame 上限 3+lv 層／每層 11+4lv%／爆燃 35+10lv%、持續 2.5+.3lv 秒、
      poison 上限 4+lv 層／每層最大生命 .30+.10lv%／毒爆 1.6+.7lv%、持續 3 秒、
-     gale 彈速 +9lv%／額外射擊 12+6lv%、earth 近區擊退 earthPushPx／定身 .22+.06lv 秒／震波半徑 44+12lv・傷害 16+6lv%、tide 扇形 2×(47+4lv) 度／射程 95+18lv／濺射 38+9lv%、holy 每殺 lv+1 點、
+     gale 彈速 +9lv%／前 4 次命中額外射擊 5+5lv%＋第 5 次命中保底、earth 近區擊退 earthPushPx／定身 .22+.06lv 秒／震波半徑 44+12lv・傷害 16+6lv%、tide 扇形 2×(47+4lv) 度／射程 95+18lv／濺射 38+9lv%、holy 每殺 lv+1 點、
      crit +18%/層上限 90%（初始 5%）、repair 每 20 秒回 REPAIR_PCT、armor 上限 +40%/層複利、xp XP_BONUS。 */
   var SKILL_GUIDE = {
     atk: { base: "提升你的攻擊力，子彈與各技能傷害都跟著變高，每層複利疊乘。",
@@ -1243,8 +1254,8 @@
              "最多 7 層，每層 0.6%/秒；毒爆 3.7%",
              "最多 8 層，每層 0.7%/秒；毒爆 4.4%",
              "最多 9 層，每層 0.8%/秒；毒爆 5.1%"] },
-    gale: { base: "子彈飛行速度提升，命中時有機率從同欄位額外再射出一發。",
-      rows: ["彈速 +9%，命中 18% 機率額外射一發", "彈速 +18%，額外射擊機率 24%", "彈速 +27%，機率 30%", "彈速 +36%，機率 36%", "彈速 +45%，機率 42%"] },
+    gale: { base: "子彈飛行速度提升；命中計數每 5 次一循環，前 4 次命中中有機率從同欄位額外再射一發（觸發不影響計數），第 5 次命中必定額外射一發（保底）。多重、穿透的每次命中都計數，疾風額外彈命中不計數。",
+      rows: ["彈速 +9%，前 4 次命中 10% 機率額外射一發，第 5 次保底", "彈速 +18%，前 4 次機率 15%，第 5 次保底", "彈速 +27%，前 4 次機率 20%，第 5 次保底", "彈速 +36%，前 4 次機率 25%，第 5 次保底", "彈速 +45%，前 4 次機率 30%，第 5 次保底"] },
     earth: { base: "怪物逼近防線 1/3 範圍內時，命中強力擊退並定身，震波推開周圍敵人，卡在門口也會被推離並打斷攻擊；較遠處只有小幅擊退與弱震波（Boss 擊退與定身大幅減弱）。每隻怪物被擊退後有 1.5 秒擊退冷卻（Boss 相同、多人裝備大地共用同一冷卻，不可輪流推），冷卻期間被大地命中只吃傷害，不擊退也不定身/打斷。局外 Lv.8 震波範圍 +40%，但遠區擊退與震波永遠弱化，不會變成近區強度。",
       rows: ["近區擊退約 58 距離、定身 0.28 秒；震波半徑約 56，傷害攻擊力 22%",
              "近區擊退約 84、定身 0.34 秒；震波半徑約 68，傷害 28%",
@@ -1614,6 +1625,7 @@
       fireRate: 2.6, projectiles: 1, pierce: 0,
       boomLv: 0, frostLv: 0, chainLv: 0,
       flameLv: 0, poisonLv: 0, galeLv: 0, earthLv: 0, tideLv: 0, holyLv: 0,
+      galeHitCount: 0, galeStillTime: 0, galeStillActive: false, galePending: [], // 疾風保底計數（0–4）／站定計時／保底雙發第二發佇列
       equip: sanitizeEquip(equip), crit: 0.05 + (cleanMeta.crit >= 8 ? 0.15 : 0), xpMul: 1, // 致命瞄準局外 Lv.8：初始暴擊率 +15%，開局即有
       repairLv: 0, repairCd: 0, // 緊急修復等級與冷卻剩餘秒數（0 = 冷卻完成，待防線受傷觸發）
       kills: 0, skillCounts: {}
@@ -1990,7 +2002,7 @@
           '<div class="status-line" id="saveStatus"></div>' +
         "</div>" +
         '<div class="stack"><button class="big-btn" id="btnMetaBack" type="button">返回首頁</button></div>' +
-        '<div class="version-line" style="text-align:center">v2026-12-24.4 · 防線加固反傷／保命・大地遠區弱化</div>' +
+        '<div class="version-line" style="text-align:center">v2026-12-24.5 · 疾風保底循環／保底專精</div>' +
       "</div>"
     );
     el.screen.scrollTop = oldScroll;
@@ -2459,7 +2471,7 @@
           '<div class="row"><span class="dot">5</span><span>每局依到達波數獲得<b>錢錢</b>，普通通關 800、精英 1400、噩夢 2400。用錢錢在「技能卡強化」把 17 張卡升到 Lv.15（首頁、大廳、結算畫面都能開）；每升 4 級解鎖特殊強化，任何卡升級也會增加普攻攻擊力。</span></div>' +
           '<div class="row"><span class="dot">6</span><span><b>難度與無盡</b>：普通通關解鎖精英、精英通關解鎖噩夢，房主在大廳選難度。通關 10 波後可選<b>進入無盡</b>，第 11 波起怪物持續變強、每 4 波 Boss，看全隊能守到第幾波；無盡每守滿一波 +120 錢錢（依難度倍率），結束時一次結算。</span></div>' +
         "</div>" +
-        '<div class="version-line">v2026-12-24.4 · 防線加固反傷／保命・大地遠區弱化</div>' +
+        '<div class="version-line">v2026-12-24.5 · 疾風保底循環／保底專精</div>' +
       "</div>"
     );
     Array.prototype.forEach.call(document.querySelectorAll("#equipGrid .equip-card"), function (card) {
@@ -2977,14 +2989,15 @@
           p.flameLv || 0, p.poisonLv || 0, p.galeLv || 0, p.earthLv || 0, p.tideLv || 0, p.holyLv || 0,
           sanitizeEquip(p.equip), p.repairLv || 0, r1(p.repairCd || 0),
           SKILLS.map(function (sk) { return metaLvOf(p, sk.id); }), r3(p.basicAtkBonus || basicAtkBonus(p)),
-          Math.floor(p.maxedMoney || 0)];
+          Math.floor(p.maxedMoney || 0),
+          Math.max(0, Math.min(4, Math.floor(+p.galeHitCount || 0))), p.galeStillActive ? 1 : 0];
       }),
       en: s.enemies.map(function (e) {
         return [e.id, ENEMY_ORDER.indexOf(e.type), Math.round(e.x), Math.round(e.y), e.r,
           Math.ceil(e.hp), Math.ceil(e.maxHp), r3(e.flash), r3(e.slowed), r3(e.seed),
           e.burn ? 1 : 0, e.poisoned ? 1 : 0, e.frozen ? 1 : 0];
       }),
-      bu: s.bullets.map(function (b) { return [b.id, b.owner, Math.round(b.x), Math.round(b.y), Math.round(b.vx), Math.round(b.vy), b.r]; }),
+      bu: s.bullets.map(function (b) { return [b.id, b.owner, Math.round(b.x), Math.round(b.y), Math.round(b.vx), Math.round(b.vy), b.r, b.galeGuarantee ? 2 : b.galeExtra ? 1 : 0]; }),
       or: s.orbs.map(function (o) { return [o.id, o.owner, Math.round(o.x), Math.round(o.y)]; }),
       zo: (s.zones || []).map(function (z) { return [z.id, Math.round(z.x), Math.round(z.y), Math.round(z.r)]; }),
       fx: s.fx.map(function (fx) {
@@ -3019,7 +3032,8 @@
             return out;
           })()),
           basicAtkBonus: a[34] || 0,
-          maxedMoney: Math.max(0, Math.floor(+a[35] || 0)) };
+          maxedMoney: Math.max(0, Math.floor(+a[35] || 0)),
+          galeHitCount: Math.max(0, Math.min(4, Math.floor(+a[36] || 0))), galeStillActive: !!a[37] };
       }),
       enemies: (c.en || []).map(function (a) {
         return { id: a[0], type: ENEMY_ORDER[a[1]] || "slime", x: a[2], y: a[3], r: a[4],
@@ -3027,7 +3041,7 @@
           burn: !!a[10], poisoned: !!a[11], frozen: !!a[12] };
       }),
       bullets: (c.bu || []).map(function (a) {
-        return { id: a[0], owner: a[1], x: a[2], y: a[3], vx: a[4], vy: a[5], r: a[6] };
+        return { id: a[0], owner: a[1], x: a[2], y: a[3], vx: a[4], vy: a[5], r: a[6], galeExtra: a[7] >= 1, galeGuarantee: a[7] >= 2 };
       }),
       orbs: (c.or || []).map(function (a) { return { id: a[0], owner: a[1], x: a[2], y: a[3] }; }),
       zones: (c.zo || []).map(function (a) { return { id: a[0], x: a[1], y: a[2], r: a[3] }; }),
@@ -4020,21 +4034,64 @@
     if (!freeShot && hasMeta(p, "rate", 12) && p.shotCount % 8 === 0) fireTurret(p, true);
     return true;
   }
-  /* 疾風額外射擊：從砲口同欄位再射一發；該發不再觸發疾風，避免連鎖無限增殖 */
-  function galeExtraShot(owner, x) {
+  /* 疾風額外射擊：從砲口同欄位再射一發；該發命中不計數、不再觸發疾風，避免連鎖增殖，
+     但可觸發其他屬性。guarantee=true 為保底彈（青色風痕、局外 Lv.4 傷害 +100%）。 */
+  function galeExtraShot(owner, x, guarantee) {
     S.bullets.push({
       id: S.nextId++, owner: owner.id,
       x: clamp(x, LANE_L + 10, LANE_R - 10), y: TURRET_ROWS[owner.id - 1] - 58,
       vx: 0, vy: -bulletSpeed(owner),
-      r: 5, pierce: pierceCount(owner), hitIds: {}, hitIndex: 0, pierceBoost: 0,
-      dmgMul: hasMeta(owner, "gale", 4) ? 1.5 : 1, edge: false,
-      life: 1.4, galeExtra: true
+      r: guarantee ? 6 : 5, pierce: pierceCount(owner), hitIds: {}, hitIndex: 0, pierceBoost: 0,
+      dmgMul: guarantee && hasMeta(owner, "gale", 4) ? 2 : 1, edge: false,
+      life: 1.4, galeExtra: true, galeGuarantee: !!guarantee
     });
-    pushFx({ k: "burst", x: x, y: TURRET_ROWS[owner.id - 1] - 62, color: "#2dd4bf", n: 5 });
+    pushFx({ k: "burst", x: x, y: TURRET_ROWS[owner.id - 1] - 62, color: "#2dd4bf", n: guarantee ? 9 : 5 });
+    if (guarantee) pushFx({ k: "ring", x: clamp(x, LANE_L + 10, LANE_R - 10), y: TURRET_ROWS[owner.id - 1] - 62, color: "#2dd4bf", maxR: 26 });
   }
   function galeChance(owner) {
     var lv = metaLvOf(owner, "gale");
-    return 0.12 + owner.galeLv * 0.06 + lv * 0.005 + (lv >= META_MAX_LV ? 0.02 : 0);
+    return 0.05 + owner.galeLv * 0.05 + lv * 0.005 + (lv >= META_MAX_LV ? 0.02 : 0);
+  }
+  /* 疾風保底循環：固定 5 次直接命中一循環。前 4 次照機率骰、觸發不影響計數；
+     第 5 次保底額外一發、不再骰機率，下一命中回到第 1 次。roll 僅供測試注入。 */
+  function galeOnDirectHit(owner, x, roll) {
+    if (!owner || !(owner.galeLv > 0)) return null;
+    owner.galeHitCount = ((Math.floor(+owner.galeHitCount || 0) % 5) + 5) % 5;
+    owner.galeHitCount += 1;
+    if (owner.galeHitCount >= 5) {
+      owner.galeHitCount = 0;
+      galeExtraShot(owner, x, true);
+      if (hasMeta(owner, "gale", 12)) {
+        if (!Array.isArray(owner.galePending)) owner.galePending = [];
+        owner.galePending.push({ at: (S ? S.time : 0) + 0.07, x: x }); // 保底雙發：同欄位錯開極短間隔
+      }
+      return "guarantee";
+    }
+    if ((typeof roll === "number" ? roll : Math.random()) < galeChance(owner)) {
+      galeExtraShot(owner, x, false);
+      return "chance";
+    }
+    return "none";
+  }
+  function processGalePending(p) {
+    if (!Array.isArray(p.galePending) || !p.galePending.length) return;
+    var keep = [];
+    p.galePending.forEach(function (q) {
+      if (S && S.time >= q.at) galeExtraShot(p, q.x, true);
+      else keep.push(q);
+    });
+    p.galePending = keep;
+  }
+  /* 疾風局外 Lv.8：站定不動滿 0.5 秒後射速 +20%，移動立即取消（啟用範圍比照舊版，只看局外等級）。 */
+  function updateGaleStill(p, dt) {
+    if (Math.abs(p.targetX - p.x) > 8) {
+      p.galeStillTime = 0;
+      p.galeStillActive = false;
+    } else {
+      p.galeStillTime = (p.galeStillTime || 0) + dt;
+      p.galeStillActive = hasMeta(p, "gale", 8) && p.galeStillTime >= 0.5;
+    }
+    return !!p.galeStillActive;
   }
   function simUpdate(dt) {
     if (!S || S.phase !== "playing") return;
@@ -4100,7 +4157,9 @@
 
     // 玩家砲台：砲管永遠朝正前方，持續直射（選技能時只停自己的砲台）
     S.players.forEach(function (p) {
+      processGalePending(p);
       p.x += (p.targetX - p.x) * Math.min(1, dt * 14);
+      updateGaleStill(p, dt);
       p.recoil = Math.max(0, p.recoil - dt * 42);
       p.muzzle = Math.max(0, p.muzzle - dt);
       p.aim += (-Math.PI / 2 - p.aim) * Math.min(1, dt * 16);
@@ -4113,7 +4172,7 @@
           if (S.time < (p.rapidUntil || 0)) rateMul *= 1.5;
           if (S.time < (p.killHasteUntil || 0)) rateMul *= 1.25;
           if (S.time < (p.levelHasteUntil || 0)) rateMul *= 1.3;
-          if (hasMeta(p, "gale", 8) && Math.abs(p.targetX - p.x) > 8) rateMul *= 1.2;
+          if (p.galeStillActive) rateMul *= 1.2; // 疾風局外 Lv.8：站定滿 0.5 秒射速 +20%
           p.fireCd = 1 / (p.fireRate * rateMul);
         }
       }
@@ -4202,10 +4261,7 @@
             if (owner.tideLv > 0) tideSplash(e.x, e.y, owner.atk, owner, e.id);
             if (owner.earthLv > 0) earthShock(e.x, e.y, owner.atk, owner, e.id);
             if (owner.chainLv > 0) chainLightning(e, owner.atk, owner); // 閃電鏈必發：每次命中必定跳擊
-            if (owner.galeLv > 0 && !b.galeExtra && Math.random() < galeChance(owner)) {
-              galeExtraShot(owner, b.x);
-              if (hasMeta(owner, "gale", 12) && Math.random() < 0.35) galeExtraShot(owner, b.x + rand(-16, 16));
-            }
+            if (!b.galeExtra) galeOnDirectHit(owner, b.x); // 多重/穿透每次直接命中都計數；額外彈不計數
             if (b.pierce > 0) {
               b.pierce--;
               if (hasMeta(owner, "pierce", 4)) b.pierceBoost = Math.min(0.40, (b.pierceBoost || 0) + 0.08);
@@ -4334,6 +4390,8 @@
           repairLv: p.repairLv || 0, repairCd: Math.round((p.repairCd || 0) * 10) / 10,
           meta: sanitizeMeta(p.meta), basicAtkBonus: p.basicAtkBonus || basicAtkBonus(p),
           maxedMoney: Math.floor(p.maxedMoney || 0),
+          galeHitCount: Math.max(0, Math.min(4, Math.floor(+p.galeHitCount || 0))),
+          galeStillActive: !!p.galeStillActive,
           skillCounts: p.skillCounts
         };
       }),
@@ -4346,7 +4404,7 @@
                  frozen: S.time < (e.frozenUntil || 0) ? 1 : 0 };
       }),
       bullets: S.bullets.map(function (b) {
-        return { id: b.id, owner: b.owner, x: Math.round(b.x), y: Math.round(b.y), vx: Math.round(b.vx), vy: Math.round(b.vy), r: b.r };
+        return { id: b.id, owner: b.owner, x: Math.round(b.x), y: Math.round(b.y), vx: Math.round(b.vx), vy: Math.round(b.vy), r: b.r, galeExtra: !!b.galeExtra, galeGuarantee: !!b.galeGuarantee };
       }),
       orbs: S.orbs.map(function (o) {
         return { id: o.id, owner: o.owner, x: Math.round(o.x), y: Math.round(o.y) };
@@ -4484,7 +4542,7 @@
       case "chain": return "閃電鏈 Lv." + me.chainLv + "：命中必定放出閃電，跳擊附近最多 " + (me.chainLv + (hasMeta(me, "chain", 12) ? 2 : 0)) + " 隻怪物，每跳造成約 " + Math.round((0.4 + me.chainLv * 0.1) * metaFactor(me, "chain") * 100) + "% 攻擊力的傷害。";
       case "flame": return "烈焰 Lv." + me.flameLv + "：命中疊 1 層燃燒（最多 " + flameMaxStacks(me.flameLv) + " 層、重複命中刷新 " + burnDurationFor(me.flameLv).toFixed(1) + " 秒），每層每秒造成攻擊力 " + Math.round(flamePerStackPct(me.flameLv) * metaFactor(me, "flame") * 100) + "% 傷害；燃燒中的怪物死亡時爆燃，對周圍造成攻擊力 " + Math.round(flameCombustionPct(me.flameLv) * metaFactor(me, "flame") * (hasMeta(me, "flame", 4) ? 1.6 : 1) * 100) + "% 傷害並點燃牠們 " + (hasMeta(me, "flame", 4) ? 3 : 2) + " 層，可連鎖清群。";
       case "poison": return "劇毒 Lv." + me.poisonLv + "：命中疊 1 層毒（最多 " + (4 + me.poisonLv + (hasMeta(me, "poison", 8) ? 3 : 0)) + " 層、持續 3 秒可刷新），每層每秒造成怪物最大生命 " + metaPctText(poisonPerStackPct(me.poisonLv) * metaFactor(me, "poison") * 100) + "% 傷害（Boss 有上限）；疊滿觸發毒爆，造成最大生命 " + metaPctText(poisonBurstPct(me.poisonLv) * metaFactor(me, "poison") * 100) + "% 傷害並濺射周圍一半，毒層減半。";
-      case "gale": return "疾風 Lv." + me.galeLv + "：子彈飛行速度 +" + Math.round(me.galeLv * 9) + "%，命中時有 " + Math.round(galeChance(me) * 100) + "% 機率額外射出一發。";
+      case "gale": return "疾風 Lv." + me.galeLv + "：彈速 +" + Math.round(me.galeLv * 9) + "%，前 4 次命中 " + Math.round(galeChance(me) * 100) + "% 機率額外射一發，第 5 次保底（目前計數 " + Math.max(0, Math.min(4, Math.floor(+me.galeHitCount || 0))) + "/4" + ((+me.galeHitCount || 0) >= 4 ? "，下一命中保底" : "") + "）。";
       case "earth": return "大地 Lv." + me.earthLv + "：怪物接近防線 1/3 範圍內擊退大幅增強，命中擊退約 " + earthPushPx(me.earthLv, true, me) + " 距離並短暫定身（Boss 大幅減弱但仍會被推開），強震波推開周圍敵人並造成約 " + Math.round((0.16 + me.earthLv * 0.06) * 100) + "% 攻擊力，卡在防線門口也會被推離並打斷攻擊；較遠處擊退與震波永遠弱化，只有約 " + earthPushPx(me.earthLv, false, me) + " 距離的小幅擊退與弱震波" + (hasMeta(me, "earth", 8) ? "（局外 Lv.8 震波範圍 +40%，遠區仍弱化）" : "") + "。每隻怪物擊退冷卻 1.5 秒（多人共用），冷卻中只吃傷害不擊退。";
       case "tide": return "潮汐 Lv." + me.tideLv + "：命中時水花往怪物身後傘狀濺射，扇形約 " + Math.round(tideHalfDeg(me.tideLv, me) * 2) + " 度、射程約 " + Math.round(tideRange(me.tideLv, me)) + "，對扇形內敵人造成約 " + Math.round((0.38 + me.tideLv * 0.09) * metaFactor(me, "tide") * 100) + "% 攻擊力（越遠越低），身前與角度外不受傷。";
       case "holy": return "聖光 Lv." + me.holyLv + "：你擊殺怪物時回復共享防線 " + holyHealAmt(me.holyLv, me).toFixed(2).replace(/\.00$/, "") + " 點血量，不增加任何傷害。";
@@ -4525,7 +4583,7 @@
       "#" + skillDetailId + "#" + flashing +
       (me ? "#" + Math.round(me.atk) + "," + me.fireRate + "," + me.projectiles + "," + me.pierce + "," + me.boomLv + "," + me.frostLv + "," + me.chainLv + "," + (me.flameLv || 0) + "," + (me.poisonLv || 0) + "," + (me.galeLv || 0) + "," + (me.earthLv || 0) + "," + (me.tideLv || 0) + "," + (me.holyLv || 0) + "," + me.crit + "," + (snap ? snap.fenceMax : 0) +
         "," + (me.repairLv || 0) + "," + Math.ceil(me.repairCd || 0) + "," + (me.xpMul || 1) + ",sp" + gameSpeed +
-        ",al" + (snap ? (snap.armorLives || 0) : 0) + ",iv" + (snap ? Math.ceil(snap.fenceInvuln || 0) : 0) : "");
+        ",al" + (snap ? (snap.armorLives || 0) : 0) + ",iv" + (snap ? Math.ceil(snap.fenceInvuln || 0) : 0) + ",g" + Math.max(0, Math.min(4, Math.floor(+(me.galeHitCount || 0)))) : "");
     if (hudCache.skills === sig) return;
     hudCache.skills = sig;
 
@@ -4550,10 +4608,16 @@
           cdLabel = "，冷卻完成，防線受傷時自動修復";
         }
       }
-      return '<button class="skill-slot' + (id === skillDetailId ? " sel" : "") + (id === flashing ? " new" : "") + cdClass +
+      var galeCount = id === "gale" && me ? Math.max(0, Math.min(4, Math.floor(+me.galeHitCount || 0))) : 0;
+      var galeHtml = id === "gale"
+        ? '<span class="gale-pips' + (galeCount >= 4 ? " full" : "") + '" aria-hidden="true">' +
+            [0, 1, 2, 3].map(function (i) { return '<span class="' + (i < galeCount ? "on" : "") + '"></span>'; }).join("") + "</span>"
+        : "";
+      var galeLabel = id === "gale" ? "，保底計數 " + galeCount + "/4" + (galeCount >= 4 ? "，下一命中保底" : "") : "";
+      return '<button class="skill-slot' + (id === skillDetailId ? " sel" : "") + (id === flashing ? " new" : "") + cdClass + (galeCount >= 4 ? " gale-ready" : "") +
         '" type="button" data-skill="' + id + '" style="--accent:' + s.color + ";--rarity:" + rar.color + '"' +
-        ' aria-label="' + esc(s.name) + "（" + rar.label + "）已擁有 " + n + " 層" + cdLabel + '，點看詳情" title="' + esc(s.name) + " ×" + n + cdLabel + '">' +
-        ICONS[s.icon] + cdHtml +
+        ' aria-label="' + esc(s.name) + "（" + rar.label + "）已擁有 " + n + " 層" + cdLabel + galeLabel + '，點看詳情" title="' + esc(s.name) + " ×" + n + cdLabel + galeLabel + '">' +
+        ICONS[s.icon] + cdHtml + galeHtml +
         (n > 1 ? '<span class="stack-badge">×' + n + "</span>" : "") +
         "</button>";
     }).join("");
@@ -5309,6 +5373,11 @@
     var isMe = p.id === myId;
     ctx.fillStyle = "rgba(60,40,20,.28)";
     ctx.beginPath(); ctx.ellipse(x, y + 22, 30, 9, 0, 0, Math.PI * 2); ctx.fill();
+    if (p.galeStillActive) {
+      ctx.strokeStyle = "rgba(45,212,191," + (0.45 + Math.sin(now * 6) * 0.18) + ")";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.ellipse(x, y + 20, 43, 14, 0, 0, Math.PI * 2); ctx.stroke();
+    }
     if (isMe) {
       ctx.strokeStyle = "rgba(255,217,77," + (0.55 + Math.sin(now * 5) * 0.25) + ")";
       ctx.lineWidth = 3;
@@ -5465,12 +5534,13 @@
           pos = { x: b.x + b.vx * age, y: b.y + b.vy * age };
         }
         var ec = elemColors[b.owner] || [];
-        var c = ec.length ? ec[Math.abs(b.id) % ec.length] : (COLORS[b.owner - 1] || "#ffd94d");
-        ctx.strokeStyle = c; ctx.lineWidth = b.r * 1.15; ctx.lineCap = "round";
+        var c = b.galeGuarantee ? "#2dd4bf" : ec.length ? ec[Math.abs(b.id) % ec.length] : (COLORS[b.owner - 1] || "#ffd94d");
+        if (b.galeGuarantee) circle(pos.x, pos.y, b.r * 1.35, "rgba(45,212,191,.28)"); // 保底彈青色風痕
+        ctx.strokeStyle = c; ctx.lineWidth = b.r * (b.galeGuarantee ? 1.35 : 1.15); ctx.lineCap = "round";
         ctx.beginPath();
-        ctx.moveTo(pos.x - b.vx * 0.022, pos.y - b.vy * 0.022);
+        ctx.moveTo(pos.x - b.vx * (b.galeGuarantee ? 0.05 : 0.022), pos.y - b.vy * (b.galeGuarantee ? 0.05 : 0.022));
         ctx.lineTo(pos.x, pos.y); ctx.stroke();
-        circle(pos.x, pos.y, b.r * 0.72, "#fff7d6");
+        circle(pos.x, pos.y, b.r * 0.72, b.galeGuarantee ? "#e6fff9" : "#fff7d6");
       });
       // 砲台
       snap.players.forEach(function (p) {
@@ -5741,12 +5811,13 @@
           zones: (snap.zones || []).length,
           enemies: snap.enemies.length,
           enemiesList: snap.enemies.map(function (e) { return { id: e.id, type: e.type, x: e.x, y: e.y, hp: e.hp, burn: !!e.burn, poisoned: !!e.poisoned, slowed: !!e.slowed }; }),
-          bullets: snap.bullets.map(function (b) { return { owner: b.owner, x: b.x, y: b.y, vx: b.vx, vy: b.vy }; }),
+          bullets: snap.bullets.map(function (b) { return { owner: b.owner, x: b.x, y: b.y, vx: b.vx, vy: b.vy, galeExtra: !!b.galeExtra, galeGuarantee: !!b.galeGuarantee }; }),
           players: snap.players.map(function (p) {
             return { id: p.id, name: p.name, x: p.x, level: p.level, choosing: p.choosing, online: p.online, choices: p.choices, skillCounts: p.skillCounts,
               pending: p.pending, maxedMoney: p.maxedMoney || 0,
               atk: p.atk, fireRate: p.fireRate, crit: p.crit, xpMul: p.xpMul,
               repairLv: p.repairLv || 0, repairCd: p.repairCd || 0,
+              galeHitCount: p.galeHitCount || 0, galeStillActive: !!p.galeStillActive,
               meta: sanitizeMeta(p.meta), basicAtkBonus: p.basicAtkBonus || basicAtkBonus(p),
               equip: sanitizeEquip(p.equip),
               elemLv: { boom: p.boomLv, frost: p.frostLv, chain: p.chainLv, flame: p.flameLv || 0, poison: p.poisonLv || 0, gale: p.galeLv || 0, earth: p.earthLv || 0, tide: p.tideLv || 0, holy: p.holyLv || 0 } };
@@ -5756,7 +5827,7 @@
         skillBar: {
           detail: skillDetailId,
           slots: Array.prototype.map.call(el.skillBar.querySelectorAll(".skill-slot"), function (n) {
-            return { skill: n.getAttribute("data-skill"), badge: n.querySelector(".stack-badge") ? n.querySelector(".stack-badge").textContent : "" };
+            return { skill: n.getAttribute("data-skill"), badge: n.querySelector(".stack-badge") ? n.querySelector(".stack-badge").textContent : "", galePips: n.querySelectorAll(".gale-pips span.on").length, galeReady: n.classList.contains("gale-ready") };
           })
         }
       };
@@ -5900,11 +5971,35 @@
         fenceInvuln: decoded.fenceInvuln, armorSaveUsed: decoded.armorSaveUsed,
         difficulty: decoded.difficulty, endless: decoded.endless, speed: decoded.speed,
         players: decoded.players.map(function (p) {
-          return { id: p.id, meta: p.meta, basicAtkBonus: p.basicAtkBonus, equip: p.equip };
+          return { id: p.id, meta: p.meta, basicAtkBonus: p.basicAtkBonus, equip: p.equip, galeHitCount: p.galeHitCount || 0, galeStillActive: !!p.galeStillActive };
         })
       };
     },
     setRepairCd: function (sec, id) { var p = simPlayer(id || myId); if (p) p.repairCd = Math.max(0, sec || 0); },
+    galeHit: function (roll, id, x) {
+      var p = simPlayer(id || myId);
+      if (!S || !p) return null;
+      var before = S.bullets.length;
+      var result = galeOnDirectHit(p, typeof x === "number" ? x : p.x, typeof roll === "number" ? roll : undefined);
+      return { result: result, count: p.galeHitCount || 0, chance: galeChance(p),
+        spawned: S.bullets.slice(before).map(function (b) { return { x: b.x, dmgMul: b.dmgMul, galeExtra: !!b.galeExtra, galeGuarantee: !!b.galeGuarantee }; }),
+        pending: (p.galePending || []).length };
+    },
+    galeStill: function (dt, id) {
+      var p = simPlayer(id || myId);
+      if (!p) return null;
+      var active = updateGaleStill(p, Math.max(0, +dt || 0));
+      return { active: active, stillTime: Math.round((p.galeStillTime || 0) * 1000) / 1000 };
+    },
+    galePendingTick: function (sec, id) {
+      var p = simPlayer(id || myId);
+      if (!S || !p) return null;
+      S.time += Math.max(0, +sec || 0);
+      var before = S.bullets.length;
+      processGalePending(p);
+      return { spawned: S.bullets.length - before, pending: (p.galePending || []).length,
+        bullets: S.bullets.slice(before).map(function (b) { return { x: b.x, dmgMul: b.dmgMul, galeGuarantee: !!b.galeGuarantee }; }) };
+    },
     sim: function () {
       return {
         fence: S ? { hp: Math.round(S.fenceHp), max: S.fenceMax, shield: Math.round(S.fenceShield || 0),
@@ -5920,7 +6015,7 @@
             burnAcc: Math.round((e.burnAcc || 0) * 1000) / 1000, poisonAcc: Math.round((e.poisonAcc || 0) * 1000) / 1000 };
         }) : [],
         players: S ? S.players.map(function (p) {
-          return { id: p.id, atk: Math.round(p.atk), crit: p.crit, flameLv: p.flameLv, poisonLv: p.poisonLv,
+          return { id: p.id, atk: Math.round(p.atk), crit: p.crit, flameLv: p.flameLv, poisonLv: p.poisonLv, galeLv: p.galeLv || 0, galeHitCount: p.galeHitCount || 0, galeStillTime: Math.round((p.galeStillTime || 0) * 1000) / 1000, galeStillActive: !!p.galeStillActive, galePending: (p.galePending || []).length,
             meta: sanitizeMeta(p.meta), skillCounts: p.skillCounts };
         }) : []
       };
