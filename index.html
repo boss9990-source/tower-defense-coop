@@ -1171,10 +1171,10 @@
       specials: ["暴擊使目標易傷 5 秒，受到所有傷害 +10%", "初始暴擊率 +15%（開局即有，不需抽卡）", "你造成的所有傷害都能暴擊（普攻、爆炸、閃電鏈、潮汐、大地震波、燃燒、毒傷、毒爆、爆燃等；只適用自己的傷害，不含隊友）"] },
     repair: { per: "緊急修復的回復量 +2.5%（冷卻固定 20 秒）",
       effect: function (lv) { return "緊急修復回復量 +" + metaPctText((metaFactorForLv(lv) - 1) * 100) + "%，冷卻仍固定 20 秒"; },
-      specials: ["觸發修復時，額外獲得修復量 25% 的防線護盾", "防線低於 35% 時，緊急修復冷卻速度變為 2 倍", "修復溢出的回復量全數轉為防線護盾"] },
+      specials: ["觸發修復時，額外獲得實際修復量 25% 的防線護盾（受防線生命上限 100% 護盾上限約束）", "防線低於 35% 時，緊急修復冷卻速度變為 2 倍", "修復溢出全數轉護盾；生命滿也會繼續修復疊護盾，護盾上限為防線生命上限100%（聖光護盾無上限，可超過）"] },
     armor: { per: "防線加固每層的上限加成效果 +2.5%",
       effect: function (lv) { return "局內每層防線加固由上限 +40% 提升至 +" + metaPctText(40 * metaFactorForLv(lv)) + "%"; },
-      specials: ["開局防線上限 +10% 並補滿（全隊取最高者，不疊加）", "每波開始回復防線上限 5%（全隊取最高者，不疊加）", "防線首次被打到 0 時保留 1 點並獲得上限 20% 護盾，每局限一次（全隊取最高者）"] },
+      specials: ["開局防線上限 +10% 並補滿（全隊取最高者，不疊加）", "每波開始回復防線上限 5%（全隊取最高者，不疊加）", "防線首次被打到 0 時保留 1 點並獲得上限 20% 護盾（受防線生命上限 100% 護盾上限約束，已超過則不增加），每局限一次（全隊取最高者）"] },
     xp: { per: "經驗結晶的總加成效果 +2.5%",
       effect: function (lv) { return "經驗結晶總加成效果 +" + metaPctText((metaFactorForLv(lv) - 1) * 100) + "%（局內滿層約 " + (1 + 2.3 * metaFactorForLv(lv)).toFixed(2) + " 倍）"; },
       specials: ["擊殺 Boss 獲得的經驗 +50%", "每次升等獲得 3 秒射速 +30%", "經驗光球 10% 機率變成雙倍經驗"] },
@@ -1204,7 +1204,7 @@
       specials: ["潮汐濺射命中的怪物被水流緩速", "濺射形成回浪，再對扇形內敵人造成 35% 濺射傷害", "潮汐扇形角度 +30 度、射程 +25%"] },
     holy: { per: "聖光每殺回復 +0.15 點（小數累計）",
       effect: function (lv) { return "聖光每殺回復額外 +" + (lv * 0.15 + (lv >= 15 ? 0.6 : 0)).toFixed(2).replace(/\.00$/, "") + " 點"; },
-      specials: ["擊殺 Boss 時，聖光回血變為 10 倍", "聖光回血溢出部分轉為防線護盾", "防線低於 35% 時，聖光回血翻倍"] }
+      specials: ["擊殺 Boss 時，聖光回血變為 10 倍", "聖光回血溢出轉護盾，聖光護盾無上限可超過100%", "防線低於 35% 時，聖光回血翻倍"] }
   };
   /* 技能卡詳細說明：基礎效果一句話機制＋局內 Lv.1-5 每層數值。
      數值為局內基礎值（未含局外強化加成），與戰鬥 code 公式逐項對齊：
@@ -1255,7 +1255,7 @@
       rows: ["每擊殺 1 隻回復防線 2 點", "每殺回復 3 點", "每殺回復 4 點", "每殺回復 5 點", "每殺回復 6 點"] },
     crit: { base: "提升暴擊率，暴擊造成 2 倍傷害（初始暴擊率 5%）。",
       rows: ["暴擊率 +18%（5% → 23%）", "再 +18%（→ 41%）", "再 +18%（→ 59%）", "再 +18%（→ 77%）", "再 +18%（→ 90% 上限）"] },
-    repair: { base: "選到當下無視冷卻立刻修復一次，之後每 20 秒自動修復共享防線；滿血不浪費（溢出依局外特殊轉護盾）。",
+    repair: { base: "選到當下無視冷卻立刻修復一次，之後每 20 秒自動修復共享防線；滿血不浪費。局外 Lv.12 溢出全數轉護盾，生命滿也會繼續修復疊護盾，護盾上限為防線生命上限 100%（聖光護盾無上限，可超過；緊急修復超過上限的部分不累積）；護盾被打掉後會繼續補。",
       rows: ["每 20 秒修復防線上限 10%", "每 20 秒修復 15%", "每 20 秒修復 20%", "每 20 秒修復 25%", "每 20 秒修復 30%"] },
     armor: { base: "提升共享防線血量上限，並立即修復增加的部分，全隊共享，每層複利疊乘。",
       rows: ["防線上限 +40%（累計約 ×1.40）並修復增加部分", "再 +40%（累計約 ×1.96）", "再 +40%（累計約 ×2.74）", "再 +40%（累計約 ×3.84）", "再 +40%（累計約 ×5.38）"] },
@@ -1946,7 +1946,7 @@
           '<div class="status-line" id="saveStatus"></div>' +
         "</div>" +
         '<div class="stack"><button class="big-btn" id="btnMetaBack" type="button">返回首頁</button></div>' +
-        '<div class="version-line" style="text-align:center">v2026-12-24.1 · 2倍速＋單人暫停</div>' +
+        '<div class="version-line" style="text-align:center">v2026-12-24.2 · 緊急修復護盾上限100%</div>' +
       "</div>"
     );
     el.screen.scrollTop = oldScroll;
@@ -2415,7 +2415,7 @@
           '<div class="row"><span class="dot">5</span><span>每局依到達波數獲得<b>錢錢</b>，普通通關 800、精英 1400、噩夢 2400。用錢錢在「技能卡強化」把 17 張卡升到 Lv.15（首頁、大廳、結算畫面都能開）；每升 4 級解鎖特殊強化，任何卡升級也會增加普攻攻擊力。</span></div>' +
           '<div class="row"><span class="dot">6</span><span><b>難度與無盡</b>：普通通關解鎖精英、精英通關解鎖噩夢，房主在大廳選難度。通關 10 波後可選<b>進入無盡</b>，第 11 波起怪物持續變強、每 4 波 Boss，看全隊能守到第幾波；無盡每守滿一波 +120 錢錢（依難度倍率），結束時一次結算。</span></div>' +
         "</div>" +
-        '<div class="version-line">v2026-12-24.1 · 2倍速＋單人暫停</div>' +
+        '<div class="version-line">v2026-12-24.2 · 緊急修復護盾上限100%</div>' +
       "</div>"
     );
     Array.prototype.forEach.call(document.querySelectorAll("#equipGrid .equip-card"), function (card) {
@@ -3446,37 +3446,48 @@
     }
   }
 
-  function addFenceShield(amount) {
+  /* 護盾上限依來源區分：緊急修復（Lv.12 溢出＋Lv.4 額外 25%）與防線加固
+     Lv.12 的 20% 護盾只補到防線生命上限 100% 為止；聖光 Lv.8 溢出護盾
+     無上限，可把總護盾推過 100%。受上限來源在護盾已達/超過 100% 時不增加、
+     也絕不扣減聖光疊出的超額護盾。 */
+  function addFenceShield(amount, uncapped) {
     if (!S || !(amount > 0)) return 0;
-    var cap = S.fenceMax * 0.25;
     var before = S.fenceShield || 0;
-    S.fenceShield = Math.min(cap, before + amount);
+    if (uncapped) {
+      S.fenceShield = before + amount;
+    } else {
+      var cap = S.fenceMax * 1.0;
+      S.fenceShield = Math.max(before, Math.min(cap, before + amount));
+    }
     return S.fenceShield - before;
   }
-  function healFence(amount, overflowToShield) {
+  function healFence(amount, overflowToShield, shieldUncapped) {
     if (!S || !(amount > 0) || S.fenceHp <= 0) return { healed: 0, shield: 0, overflow: 0 };
     var healed = Math.min(S.fenceMax - S.fenceHp, amount);
     S.fenceHp += healed;
     var overflow = Math.max(0, amount - healed);
-    var shield = overflowToShield && overflow > 0 ? addFenceShield(overflow) : 0;
+    var shield = overflowToShield && overflow > 0 ? addFenceShield(overflow, shieldUncapped) : 0;
     return { healed: healed, shield: shield, overflow: overflow };
   }
   /* 緊急修復觸發（選到即時發動與冷卻完成自動觸發共用）：
      - fromPick=true（選到/升級當下）：無視目前冷卻立刻修復一次，觸發後冷卻重算 20 秒。
-     - 滿血（缺血 < 1）不浪費：一般冷卻觸發不發動、保持就緒等受傷；
-       選到當下若有局外 Lv.12 溢出轉護盾，溢出全數轉護盾照常發動（護盾也滿時同樣保持就緒），
-       沒有轉護盾則保持就緒（repairCd=0），防線一受傷立刻補上，不吃掉這次選卡的恢復。
-     - 局外 Lv.4：額外獲得實際修復量 25% 護盾；Lv.12：溢出轉護盾（見 healFence）。 */
+     - 有局外 Lv.12：修復溢出全數轉護盾；生命滿也繼續發動疊護盾（選到即時與
+       冷卻自動觸發皆然），只補到生命上限 100% 為止；護盾已達/超過 100%
+       （含聖光推超過）時保持就緒（repairCd=0），護盾被打到 100% 以下或
+       生命受損後，就緒狀態或冷卻完成時立刻再補。
+     - 沒有 Lv.12：滿血（缺血 < 1）不發動、保持就緒等受傷，不浪費這次修復。
+     - 局外 Lv.4：實際修復時額外獲得修復量 25% 護盾（同受 100% 上限約束）。 */
   function triggerEmergencyRepair(p, fromPick) {
     if (!S || !p || !p.repairLv || S.fenceHp <= 0) return false;
     var missing = S.fenceMax - S.fenceHp;
     var overflowToShield = hasMeta(p, "repair", 12);
     if (missing < 1) {
-      var shieldRoom = S.fenceMax * 0.25 - (S.fenceShield || 0);
-      if (!fromPick || !overflowToShield || shieldRoom < 1) {
-        if (fromPick) p.repairCd = 0; // 滿血不浪費：保持就緒，受傷後立刻觸發
+      var shieldRoom = S.fenceMax * 1.0 - (S.fenceShield || 0);
+      if (!overflowToShield || shieldRoom < 1) {
+        p.repairCd = 0; // 滿血不浪費（或護盾已達/超過 100%）：保持就緒，受傷/護盾被打到 100% 以下後立刻觸發
         return false;
       }
+      // Lv.12 滿血未滿盾：照常發動，溢出全數轉護盾疊加，冷卻重算
     }
     var rawHeal = S.fenceMax * repairPct(p.repairLv) / 100 * metaFactor(p, "repair");
     var repairRes = healFence(rawHeal, overflowToShield);
@@ -3653,7 +3664,7 @@
       var holyAmount = holyHealAmt(owner.holyLv, owner);
       if (e.type === "boss" && hasMeta(owner, "holy", 4)) holyAmount *= 10;
       if (S.fenceHp < S.fenceMax * 0.35 && hasMeta(owner, "holy", 12)) holyAmount *= 2;
-      var holyRes = healFence(holyAmount, hasMeta(owner, "holy", 8));
+      var holyRes = healFence(holyAmount, hasMeta(owner, "holy", 8), true); // 聖光護盾無上限
       if (holyRes.healed > 0 || holyRes.shield > 0) {
         pushFx({ k: "holyHeal", x: e.x, amt: Math.round(holyRes.healed), shield: Math.round(holyRes.shield) });
       }
@@ -3959,8 +3970,9 @@
     }
 
     // 緊急修復（冷卻型被動）：選到當下先無視冷卻立刻修復一次（見 apply），
-    // 之後每位選了的玩家各自冷卻 20 秒，冷卻完成且防線有損傷（缺血 >= 1）時自動觸發；
-    // 滿血時保持就緒不浪費，等受傷後立刻觸發。選技能中也照常計時/觸發。
+    // 之後每位選了的玩家各自冷卻 20 秒獨立計時，冷卻完成自動觸發；
+    // 有局外 Lv.12 者滿血也繼續疊護盾至生命上限 100%，達上限保持就緒；
+    // 無 Lv.12 者滿血保持就緒不浪費。選技能中也照常計時/觸發。
     S.players.forEach(function (p) {
       if (!p.repairLv) return;
       var cdSpeed = hasMeta(p, "repair", 8) && S.fenceHp < S.fenceMax * 0.35 ? 2 : 1;
@@ -4283,13 +4295,14 @@
     if (hudCache.fence !== fenceTxt) {
       hudCache.fence = fenceTxt; el.hudFence.innerHTML = fenceTxt;
       var pct = clamp(fenceHpNum / fenceMaxNum * 100, 0, 100);
-      el.fenceFill.style.width = pct + "%";
       el.fenceFill.classList.toggle("low", pct < 32);
+      var shieldPct = Math.max(0, shieldNum / fenceMaxNum * 100); // 聖光護盾可超過 100%，不 clamp
+      // 藍段接在生命段尾端往後長；生命＋護盾超過整條（修復疊至 100%、聖光無上限）時兩段等比縮放，確保護盾段完整可見
+      var barScale = pct + shieldPct > 100 ? 100 / (pct + shieldPct) : 1;
+      el.fenceFill.style.width = (pct * barScale) + "%";
       if (el.shieldFill) {
-        var shieldPct = clamp(shieldNum / fenceMaxNum * 100, 0, 100);
-        // 藍段接在生命段尾端往後長；生命＋護盾超過整條時往回疊，確保護盾段完整可見
-        el.shieldFill.style.left = Math.min(pct, 100 - shieldPct) + "%";
-        el.shieldFill.style.width = shieldPct + "%";
+        el.shieldFill.style.left = (pct * barScale) + "%";
+        el.shieldFill.style.width = (shieldPct * barScale) + "%";
       }
     }
     var chips = snap.players.map(function (p) {
@@ -5617,7 +5630,7 @@
       if (S) {
         if (max) S.fenceMax = max;
         S.fenceHp = Math.max(0, Math.min(S.fenceMax, hp));
-        if (typeof shield === "number") S.fenceShield = Math.max(0, Math.min(S.fenceMax * 0.25, shield));
+        if (typeof shield === "number") S.fenceShield = Math.max(0, shield); // 聖光護盾無上限，測試可設超過 100%
       }
     },
     metaCalc: function () {
