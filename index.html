@@ -298,6 +298,8 @@
   #fenceFill { background: linear-gradient(90deg, #57d977, #b7f26d); }
   #fenceFill.low { background: linear-gradient(90deg, #ff6b4a, #ffb03a); }
   #shieldFill { position: absolute; left: 0; top: 0; width: 0%; background: linear-gradient(90deg, #38bdf8, #2563eb); box-shadow: inset 0 0 0 1px rgba(186,230,253,.8); transition: left .2s ease, width .2s ease; }
+  .fence-save { margin-top: 3px; font-size: 11px; font-weight: 900; color: #ffe9b0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fence-save.invuln { color: #ffd94d; }
   .icon-btn {
     pointer-events: auto; flex: 0 0 auto; width: 42px; min-height: 42px;
     display: grid; place-items: center; border-radius: 12px;
@@ -904,7 +906,7 @@
         </div>
         <div class="hud-box fence-box">
           <div class="fence-top"><span class="lab">共享防線</span><span class="val" id="hudFence">520 / 520</span></div>
-          <div class="bar"><div id="fenceFill"></div><div id="shieldFill"></div></div>
+          <div class="bar"><div id="fenceFill"></div><div id="shieldFill"></div></div><div class="fence-save" id="fenceSave" hidden></div>
         </div>
         <button class="icon-btn" id="btnFx" type="button" aria-label="切換特效強度">特效<br>中</button>
         <button class="icon-btn" id="btnSound" type="button" aria-label="切換音效開關" aria-pressed="true">音效<br>開</button>
@@ -1064,7 +1066,7 @@
       desc: function (p) { return p.galeLv === 0 ? "你的子彈飛行速度提升，命中時有機率額外射出一發" : "子彈更快、額外射擊機率提升（目前 Lv." + p.galeLv + "）"; },
       apply: function (p) { p.galeLv += 1; } },
     { id: "earth", name: "大地彈頭", icon: "mountain", color: "#d4a373", weight: 7, max: 5, element: true, short: "近防線強力擊退",
-      desc: function (p) { return p.earthLv === 0 ? "怪物接近防線 1/3 範圍內時，你的子彈命中會強力擊退並短暫定身，震波推開周圍敵人，卡在門口也會被推離並打斷攻擊；較遠處只有小幅擊退。每隻怪物擊退冷卻 1.5 秒，冷卻中只吃傷害不擊退" : "怪物接近防線 1/3 範圍內的擊退距離、定身與震波提升（目前 Lv." + p.earthLv + "）；每隻怪物擊退冷卻 1.5 秒"; },
+      desc: function (p) { return p.earthLv === 0 ? "怪物接近防線 1/3 範圍內時，你的子彈命中會強力擊退並短暫定身，震波推開周圍敵人，卡在門口也會被推離並打斷攻擊；較遠處擊退與震波永遠弱化、只有小幅擊退。每隻怪物擊退冷卻 1.5 秒，冷卻中只吃傷害不擊退" : "怪物接近防線 1/3 範圍內的擊退距離、定身與震波提升（目前 Lv." + p.earthLv + "）；每隻怪物擊退冷卻 1.5 秒"; },
       apply: function (p) { p.earthLv += 1; } },
     { id: "tide", name: "潮汐彈頭", icon: "waves", color: "#38bdf8", weight: 7, max: 5, element: true, short: "身後傘狀濺射",
       desc: function (p) { return p.tideLv === 0 ? "你的子彈命中時水花往怪物身後傘狀濺射，傷害牠後方扇形範圍內的敵人（越遠傷害越低）" : "傘狀濺射範圍、角度與傷害提升（目前 Lv." + p.tideLv + "）"; },
@@ -1174,7 +1176,7 @@
       specials: ["觸發修復時，額外獲得實際修復量 25% 的防線護盾（受防線生命上限 100% 護盾上限約束）", "防線低於 35% 時，緊急修復冷卻速度變為 2 倍", "修復溢出全數轉護盾；生命滿也會繼續修復疊護盾，護盾上限為防線生命上限100%（聖光護盾無上限，可超過）"] },
     armor: { per: "防線加固每層的上限加成效果 +2.5%",
       effect: function (lv) { return "局內每層防線加固由上限 +40% 提升至 +" + metaPctText(40 * metaFactorForLv(lv)) + "%"; },
-      specials: ["開局防線上限 +10% 並補滿（全隊取最高者，不疊加）", "每波開始回復防線上限 5%（全隊取最高者，不疊加）", "防線首次被打到 0 時保留 1 點並獲得上限 20% 護盾（受防線生命上限 100% 護盾上限約束，已超過則不增加），每局限一次（全隊取最高者）"] },
+      specials: ["反傷：怪物攻擊防線時，你反擊該怪物「最大生命 10%＋你的攻擊力 200%」傷害（多人有此強化各自反擊；護盾擋下或無敵期間被攻擊也會反傷；反傷不吃暴擊、不觸發屬性效果）", "保命：防線受到致死傷害時，強制恢復到生命上限 30% 並無敵 3 秒；每位局外 Lv.8 以上的隊友提供 1 次，全隊共用、最多疊加 4 次（次數顯示在防線血條下方）", "最後防線：Lv.8 保命次數全部用完後，防線首次被打到 0 時保留 1 點並獲得上限 20% 護盾（受防線生命上限 100% 護盾上限約束，已超過則不增加），每局限一次（全隊取最高者）"] },
     xp: { per: "經驗結晶的總加成效果 +2.5%",
       effect: function (lv) { return "經驗結晶總加成效果 +" + metaPctText((metaFactorForLv(lv) - 1) * 100) + "%（局內滿層約 " + (1 + 2.3 * metaFactorForLv(lv)).toFixed(2) + " 倍）"; },
       specials: ["擊殺 Boss 獲得的經驗 +50%", "每次升等獲得 3 秒射速 +30%", "經驗光球 10% 機率變成雙倍經驗"] },
@@ -1198,7 +1200,7 @@
       specials: ["疾風額外射出的子彈傷害 +50%", "移動砲台時射速 +20%", "疾風觸發時 35% 機率再追加一發額外射擊"] },
     earth: { per: "大地擊退距離與推力 +2.5%",
       effect: function (lv) { return "大地擊退距離與推力 +" + metaPctText((metaFactorForLv(lv) - 1) * 100) + "%"; },
-      specials: ["近防線區擊退同時緩速怪物，拖慢牠重新逼近", "震波範圍 +40%，遠區震波不再弱化", "對 Boss 的擊退與定身效果翻倍"] },
+      specials: ["近防線區擊退同時緩速怪物，拖慢牠重新逼近", "震波範圍 +40%（遠區擊退與震波永遠弱化：遠區震波半徑與傷害仍弱化，只擴大範圍，不變成近區強度）", "對 Boss 的擊退與定身效果翻倍"] },
     tide: { per: "潮汐濺射傷害 +2.5%",
       effect: function (lv) { return "潮汐濺射傷害 +" + metaPctText((metaFactorForLv(lv) - 1) * 100) + "%"; },
       specials: ["潮汐濺射命中的怪物被水流緩速", "濺射形成回浪，再對扇形內敵人造成 35% 濺射傷害", "潮汐扇形角度 +30 度、射程 +25%"] },
@@ -1243,7 +1245,7 @@
              "最多 9 層，每層 0.8%/秒；毒爆 5.1%"] },
     gale: { base: "子彈飛行速度提升，命中時有機率從同欄位額外再射出一發。",
       rows: ["彈速 +9%，命中 18% 機率額外射一發", "彈速 +18%，額外射擊機率 24%", "彈速 +27%，機率 30%", "彈速 +36%，機率 36%", "彈速 +45%，機率 42%"] },
-    earth: { base: "怪物逼近防線 1/3 範圍內時，命中強力擊退並定身，震波推開周圍敵人，卡在門口也會被推離並打斷攻擊；較遠處只有小幅擊退與弱震波（Boss 擊退與定身大幅減弱）。每隻怪物被擊退後有 1.5 秒擊退冷卻（Boss 相同、多人裝備大地共用同一冷卻，不可輪流推），冷卻期間被大地命中只吃傷害，不擊退也不定身/打斷。",
+    earth: { base: "怪物逼近防線 1/3 範圍內時，命中強力擊退並定身，震波推開周圍敵人，卡在門口也會被推離並打斷攻擊；較遠處只有小幅擊退與弱震波（Boss 擊退與定身大幅減弱）。每隻怪物被擊退後有 1.5 秒擊退冷卻（Boss 相同、多人裝備大地共用同一冷卻，不可輪流推），冷卻期間被大地命中只吃傷害，不擊退也不定身/打斷。局外 Lv.8 震波範圍 +40%，但遠區擊退與震波永遠弱化，不會變成近區強度。",
       rows: ["近區擊退約 58 距離、定身 0.28 秒；震波半徑約 56，傷害攻擊力 22%",
              "近區擊退約 84、定身 0.34 秒；震波半徑約 68，傷害 28%",
              "近區擊退約 115、定身 0.40 秒；震波半徑約 80，傷害 34%",
@@ -1628,7 +1630,7 @@
       phase: "playing", // playing | won | lost
       difficulty: sanitizeDifficulty(diffIdx), endless: false, cleared: false,
       runId: runId || "", time: 0, wave: 1, waveStartedAt: 0, kills: 0,
-      fenceHp: 520, fenceMax: 520, fenceShield: 0, armorSaveUsed: false,
+      fenceHp: 520, fenceMax: 520, fenceShield: 0, armorSaveUsed: false, armorLivesUsed: 0, fenceInvulnUntil: 0,
       players: players,
       enemies: [], bullets: [], orbs: [], zones: [],
       spawnCd: 0.7, nextId: 1, fxQueue: [], bannerQueue: []
@@ -1642,7 +1644,7 @@
   ["hud", "hudWave", "hudRoom", "hudFence", "fenceFill", "playersRow", "myXpLab", "xpFill",
    "banner", "bannerMain", "bannerSub", "dragHint", "skillSheet", "skillTitle", "skillSub",
    "skillCards", "screen", "toast", "btnFx", "btnSound", "btnLeave", "skillBar", "skillDetail", "btnReroll", "rerollLab", "shieldFill",
-   "btnSpeed", "btnPause", "pauseVeil"].forEach(function (id) {
+   "btnSpeed", "btnPause", "pauseVeil", "fenceSave"].forEach(function (id) {
     el[id] = document.getElementById(id);
   });
 
@@ -1988,7 +1990,7 @@
           '<div class="status-line" id="saveStatus"></div>' +
         "</div>" +
         '<div class="stack"><button class="big-btn" id="btnMetaBack" type="button">返回首頁</button></div>' +
-        '<div class="version-line" style="text-align:center">v2026-12-24.3 · 滿級升等給錢／大地擊退冷卻1.5秒</div>' +
+        '<div class="version-line" style="text-align:center">v2026-12-24.4 · 防線加固反傷／保命・大地遠區弱化</div>' +
       "</div>"
     );
     el.screen.scrollTop = oldScroll;
@@ -2457,7 +2459,7 @@
           '<div class="row"><span class="dot">5</span><span>每局依到達波數獲得<b>錢錢</b>，普通通關 800、精英 1400、噩夢 2400。用錢錢在「技能卡強化」把 17 張卡升到 Lv.15（首頁、大廳、結算畫面都能開）；每升 4 級解鎖特殊強化，任何卡升級也會增加普攻攻擊力。</span></div>' +
           '<div class="row"><span class="dot">6</span><span><b>難度與無盡</b>：普通通關解鎖精英、精英通關解鎖噩夢，房主在大廳選難度。通關 10 波後可選<b>進入無盡</b>，第 11 波起怪物持續變強、每 4 波 Boss，看全隊能守到第幾波；無盡每守滿一波 +120 錢錢（依難度倍率），結束時一次結算。</span></div>' +
         "</div>" +
-        '<div class="version-line">v2026-12-24.3 · 滿級升等給錢／大地擊退冷卻1.5秒</div>' +
+        '<div class="version-line">v2026-12-24.4 · 防線加固反傷／保命・大地遠區弱化</div>' +
       "</div>"
     );
     Array.prototype.forEach.call(document.querySelectorAll("#equipGrid .equip-card"), function (card) {
@@ -2963,7 +2965,10 @@
     return {
       p: s.phase, rid: s.runId || "", t: r1(s.time), w: s.wave, k: s.kills,
       d: sanitizeDifficulty(s.difficulty), e: s.endless ? 1 : 0, sp: sanitizeSpeed(s.speed),
-      f: [Math.ceil(s.fenceHp), s.fenceMax, Math.ceil(s.fenceShield || 0)],
+      f: [Math.ceil(s.fenceHp), s.fenceMax, Math.ceil(s.fenceShield || 0),
+        Math.max(0, Math.min(4, Math.floor(+s.armorLives || 0))),
+        Math.max(0, Math.min(4, Math.floor(+s.armorLivesMax || 0))),
+        Math.max(0, Math.round((+s.fenceInvuln || 0) * 10) / 10), s.armorSaveUsed ? 1 : 0],
       pl: s.players.map(function (p) {
         return [p.id, p.name, p.online ? 1 : 0, Math.round(p.x), r3(p.aim), r3(p.recoil), r3(p.muzzle),
           p.level, r1(p.xp), p.xpNext, p.pending, p.choosing ? 1 : 0, p.choosing ? p.choices : [],
@@ -2996,6 +3001,9 @@
       phase: c.p, runId: c.rid || "", time: c.t, wave: c.w, kills: c.k,
       difficulty: sanitizeDifficulty(c.d), endless: !!c.e, speed: sanitizeSpeed(c.sp),
       fenceHp: c.f[0], fenceMax: c.f[1], fenceShield: c.f[2] || 0,
+      armorLives: Math.max(0, Math.min(4, Math.floor(+c.f[3] || 0))),
+      armorLivesMax: Math.max(0, Math.min(4, Math.floor(+c.f[4] || 0))),
+      fenceInvuln: Math.max(0, +c.f[5] || 0), armorSaveUsed: !!c.f[6],
       players: (c.pl || []).map(function (a) {
         return { id: a[0], name: a[1], online: !!a[2], x: a[3], aim: a[4], recoil: a[5], muzzle: a[6],
           level: a[7], xp: a[8], xpNext: a[9], pending: a[10], choosing: !!a[11], choices: a[12] || [],
@@ -3297,10 +3305,6 @@
     });
     currentRunId = "run-" + Date.now().toString(36) + "-" + randId() + "-" + Math.floor(Math.random() * 1000000).toString(36);
     S = newSim(players, currentRunId, roomDifficulty);
-    if (players.some(function (p) { return hasMeta(p, "armor", 4); })) {
-      S.fenceMax = Math.round(S.fenceMax * 1.10);
-      S.fenceHp = S.fenceMax;
-    }
     snap = null; renderPos = {}; endShownFor = ""; skillSheetKey = "";
     skillDetailId = ""; prevSkillCounts = null; skillFlashId = ""; netFxQueue = [];
     hudCache = {};
@@ -3561,8 +3565,46 @@
     pushFx({ k: "heal", amt: Math.round(repairRes.healed), shield: Math.round(shieldGain), x: clamp(p.x, 70, W - 70), name: p.name });
     return true;
   }
-  function damageFence(amount, x, isBoss) {
+  /* 防線加固局外特殊（v2026-12-24.4 改版）：
+     Lv.4 反傷：怪物攻擊防線時，每位局外 Lv.4 以上的玩家各自反擊該怪物
+       「怪物最大生命 10%＋反擊者攻擊力 200%」；護盾擋下、無敵期間被攻擊
+       也照樣反傷。反傷不吃暴擊（連暴擊 Lv.12 的全傷害暴擊也不適用）、
+       不觸發屬性效果、不擊退，傷害不吃隨機浮動與易傷/緩速增傷，公式精確。
+     Lv.8 保命：致死傷害時強制恢復到生命上限 30%＋無敵 3 秒；每位局外
+       Lv.8 以上隊友提供 1 次，全隊共用、最多 4 次（房主權威，快照同步）。
+     Lv.12 最後防線：保命次數全部用完後才觸發，保留 1 點＋上限 20% 護盾，
+       每局限一次。 */
+  function armorLivesMax() {
+    if (!S) return 0;
+    return Math.min(4, S.players.filter(function (p) { return hasMeta(p, "armor", 8); }).length);
+  }
+  function armorLivesLeft() {
+    return Math.max(0, armorLivesMax() - (S ? (S.armorLivesUsed || 0) : 0));
+  }
+  function fenceInvulnLeft() {
+    return S ? Math.max(0, (S.fenceInvulnUntil || 0) - S.time) : 0;
+  }
+  function armorThorns(attacker) {
+    if (!S || S.phase !== "playing" || !attacker || attacker.dead) return;
+    S.players.forEach(function (p) {
+      if (attacker.dead || !hasMeta(p, "armor", 4)) return;
+      var dmg = attacker.maxHp * 0.10 + p.atk * 2.0;
+      pushFx({ k: "burst", x: attacker.x, y: attacker.y, color: "#b8c9d9", n: 8 });
+      damageEnemy(attacker, dmg, p, {
+        noCrit: true, neverCrit: true, exact: true, noKnock: true,
+        source: "armorThorns", label: "反傷 ", labelColor: "#cfe3f5",
+        labelDy: -14 - (p.id - 1) * 16
+      });
+    });
+  }
+  function damageFence(amount, x, isBoss, attacker) {
     if (!S || S.phase !== "playing" || !(amount > 0)) return false;
+    if (fenceInvulnLeft() > 0) {
+      // 無敵期間：不扣護盾、不扣血；攻擊照樣觸發反傷
+      pushFx({ k: "fenceInvuln", x: x });
+      armorThorns(attacker);
+      return false;
+    }
     var remaining = amount;
     var absorbed = Math.min(S.fenceShield || 0, remaining);
     if (absorbed > 0) {
@@ -3575,6 +3617,18 @@
       pushFx({ k: "fenceHit", x: x, dmg: Math.round(remaining), boss: !!isBoss });
     }
     if (S.fenceHp <= 0) {
+      if (armorLivesLeft() > 0) {
+        // Lv.8 保命優先於 Lv.12：回 30%＋無敵 3 秒，消耗 1 次全隊共用次數
+        S.armorLivesUsed = (S.armorLivesUsed || 0) + 1;
+        S.fenceHp = Math.max(1, Math.round(S.fenceMax * 0.30));
+        S.fenceInvulnUntil = S.time + 3;
+        pushFx({ k: "banner", main: "防線保命！",
+          sub: "恢復 30% · 無敵 3 秒（保命剩餘 " + armorLivesLeft() + " 次）" });
+        pushFx({ k: "heal", amt: 0, x: W / 2 });
+        pushFx({ k: "ring", x: W / 2, y: FENCE_Y, maxR: 150, color: "#ffd94d" });
+        armorThorns(attacker);
+        return false;
+      }
       var canSave = !S.armorSaveUsed && S.players.some(function (p) { return hasMeta(p, "armor", 12); });
       if (canSave) {
         S.armorSaveUsed = true;
@@ -3582,6 +3636,7 @@
         addFenceShield(S.fenceMax * 0.20);
         pushFx({ k: "banner", main: "防線守住了！", sub: "防線加固特殊強化：保留 1 點並獲得護盾" });
         pushFx({ k: "heal", amt: 0, x: W / 2 });
+        armorThorns(attacker);
         return false;
       }
       S.fenceHp = 0;
@@ -3590,6 +3645,7 @@
       endRun(false);
       return true;
     }
+    armorThorns(attacker);
     return false;
   }
   function areaDamage(x, y, radius, dmg, owner, excludeId, opts) {
@@ -3701,18 +3757,18 @@
     if (e.dead) return { crit: false, dmg: 0, killed: true };
     opts = opts || {};
     var dmgIn = rawDmg;
-    if (owner && hasMeta(owner, "frost", 4) && S.time < e.slowUntil) dmgIn *= 1.12;
-    if (S.time < (e.vulnUntil || 0)) dmgIn *= 1.10;
+    if (!opts.exact && owner && hasMeta(owner, "frost", 4) && S.time < e.slowUntil) dmgIn *= 1.12;
+    if (!opts.exact && S.time < (e.vulnUntil || 0)) dmgIn *= 1.10;
     // 暴擊適用範圍：普攻本來就能暴擊；其餘傷害（爆炸/閃電鏈/潮汐/震波/燃燒/毒傷/
     // 毒爆/爆燃等 noCrit 來源）在致命瞄準局外 Lv.12 後，自己的所有傷害都能暴擊，
     // 只看傷害歸屬者自己的局外等級，隊友的傷害不受影響。
-    var canCrit = !!owner && (!opts.noCrit || hasMeta(owner, "crit", 12));
+    var canCrit = !!owner && !opts.neverCrit && (!opts.noCrit || hasMeta(owner, "crit", 12));
     var crit = canCrit && Math.random() < Math.min(0.95, owner.crit);
-    var dmg = dmgIn * (crit ? critDamageMul(owner) : 1) * rand(0.92, 1.08);
+    var dmg = dmgIn * (crit ? critDamageMul(owner) : 1) * (opts.exact ? 1 : rand(0.92, 1.08));
     e.hp -= dmg;
     if (!opts.quiet) e.flash = 0.09;
     if (!opts.noKnock && e.type !== "boss") e.knock = Math.max(e.knock, Math.min(44, e.knock + 24));
-    if (!opts.quiet || crit) pushFx({ k: "floater", x: e.x, y: e.y - e.r - 4, text: (crit ? "暴擊 " : "") + fmtNum(dmg), color: crit ? "#ffb03a" : "#ffffff", size: crit ? (opts.quiet ? 17 : 20) : 14 });
+    if (!opts.quiet || crit) pushFx({ k: "floater", x: e.x, y: e.y - e.r - 4 + (opts.labelDy || 0), text: (opts.label || "") + (crit ? "暴擊 " : "") + fmtNum(dmg), color: crit ? "#ffb03a" : (opts.labelColor || "#ffffff"), size: crit ? (opts.quiet ? 17 : 20) : (opts.label ? 15 : 14) });
     if (crit && owner && hasMeta(owner, "crit", 4) && !e.dead) e.vulnUntil = S.time + 5;
     if (e.hp <= 0 && !e.dead) {
       killEnemy(e, owner, { crit: !!crit, source: opts.source || "" });
@@ -3886,14 +3942,14 @@
     if (atFence) e.atkCd = Math.max(e.atkCd, 0.75 + lv * 0.08); // 打斷攻擊節奏
   }
   function earthShock(x, y, baseDmg, owner, excludeId) {
-    // 震波同理：命中點在近防線 1/3 區才有強震波，遠處半徑/傷害/震屏弱化；
-    // 局外 Lv.8 後震波範圍 +40%，且遠區震波不再弱化。
+    // 震波同理：命中點在近防線 1/3 區才有強震波，遠處半徑/傷害/震屏永遠弱化；
+    // 局外 Lv.8 只讓震波範圍 +40%（遠區先弱化再擴大），不取消遠區弱化。
     var near = earthNearZoneY(y, 0);
     var meta8 = hasMeta(owner, "earth", 8);
-    var radius = (44 + owner.earthLv * 12) * (near || meta8 ? 1 : 0.6) * (meta8 ? 1.4 : 1);
+    var radius = (44 + owner.earthLv * 12) * (near ? 1 : 0.6) * (meta8 ? 1.4 : 1);
     pushFx({ k: "quake", x: x, y: y, maxR: Math.round(radius), lv: owner.earthLv });
-    pushFx({ k: "shake", v: (2 + owner.earthLv * 0.6) * (near || meta8 ? 1 : 0.4) });
-    var splash = baseDmg * (0.16 + owner.earthLv * 0.06) * (near || meta8 ? 1 : 0.55);
+    pushFx({ k: "shake", v: (2 + owner.earthLv * 0.6) * (near ? 1 : 0.4) });
+    var splash = baseDmg * (0.16 + owner.earthLv * 0.06) * (near ? 1 : 0.55);
     S.enemies.slice().forEach(function (e) {
       if (e.dead || e.id === excludeId) return;
       if (dist2(x, y, e.x, e.y) < Math.pow(radius + e.r * 0.6, 2)) {
@@ -3989,10 +4045,6 @@
       S.wave = newWave;
       S.waveStartedAt = S.time;
       if (S.endless) noteEndlessWave(S.wave);
-      if (S.players.some(function (p) { return hasMeta(p, "armor", 8); })) {
-        var waveHeal = healFence(S.fenceMax * 0.05, false);
-        if (waveHeal.healed > 0) pushFx({ k: "heal", amt: Math.round(waveHeal.healed), x: W / 2 });
-      }
       if (S.wave % 4 === 0 || S.wave === MAX_WAVE) {
         spawnEnemy("boss");
         pushFx({ k: "banner",
@@ -4216,7 +4268,7 @@
         if (!stunned) en.atkCd -= dt * slowFactor;
         if (en.atkCd <= 0) {
           en.atkCd = 0.95;
-          if (damageFence(en.dmg, en.x, en.type === "boss")) return;
+          if (damageFence(en.dmg, en.x, en.type === "boss", en)) return;
         }
       }
     }
@@ -4261,6 +4313,8 @@
       phase: S.phase, runId: S.runId, time: Math.round(S.time * 10) / 10, wave: S.wave, kills: S.kills,
       difficulty: S.difficulty, endless: !!S.endless, speed: gameSpeed,
       fenceHp: Math.ceil(S.fenceHp), fenceMax: S.fenceMax, fenceShield: Math.ceil(S.fenceShield || 0),
+      armorLives: armorLivesLeft(), armorLivesMax: armorLivesMax(),
+      fenceInvuln: Math.round(fenceInvulnLeft() * 10) / 10, armorSaveUsed: !!S.armorSaveUsed,
       players: S.players.map(function (p) {
         return {
           id: p.id, name: p.name, online: p.online,
@@ -4377,6 +4431,21 @@
         el.shieldFill.style.width = (shieldPct * barScale) + "%";
       }
     }
+    // 保命次數全隊共用顯示＋無敵倒數（房主權威快照，客人一致）
+    if (el.fenceSave) {
+      var livesMax = Math.max(0, Math.min(4, Math.floor(Number(snap.armorLivesMax) || 0)));
+      var lives = Math.max(0, Math.min(livesMax, Math.floor(Number(snap.armorLives) || 0)));
+      var invuln = Math.max(0, Number(snap.fenceInvuln) || 0);
+      var saveTxt = livesMax > 0 || invuln > 0
+        ? "保命 ×" + lives + (invuln > 0 ? " · 無敵中 " + invuln.toFixed(1) + " 秒" : "")
+        : "";
+      if (hudCache.fenceSave !== saveTxt) {
+        hudCache.fenceSave = saveTxt;
+        el.fenceSave.hidden = !saveTxt;
+        el.fenceSave.textContent = saveTxt;
+        el.fenceSave.classList.toggle("invuln", invuln > 0);
+      }
+    }
     var chips = snap.players.map(function (p) {
       return p.id + ":" + p.name + ":" + p.level + ":" + (p.online ? 1 : 0) + ":" + (p.choosing ? 1 : 0);
     }).join("|") + "#" + myId;
@@ -4416,7 +4485,7 @@
       case "flame": return "烈焰 Lv." + me.flameLv + "：命中疊 1 層燃燒（最多 " + flameMaxStacks(me.flameLv) + " 層、重複命中刷新 " + burnDurationFor(me.flameLv).toFixed(1) + " 秒），每層每秒造成攻擊力 " + Math.round(flamePerStackPct(me.flameLv) * metaFactor(me, "flame") * 100) + "% 傷害；燃燒中的怪物死亡時爆燃，對周圍造成攻擊力 " + Math.round(flameCombustionPct(me.flameLv) * metaFactor(me, "flame") * (hasMeta(me, "flame", 4) ? 1.6 : 1) * 100) + "% 傷害並點燃牠們 " + (hasMeta(me, "flame", 4) ? 3 : 2) + " 層，可連鎖清群。";
       case "poison": return "劇毒 Lv." + me.poisonLv + "：命中疊 1 層毒（最多 " + (4 + me.poisonLv + (hasMeta(me, "poison", 8) ? 3 : 0)) + " 層、持續 3 秒可刷新），每層每秒造成怪物最大生命 " + metaPctText(poisonPerStackPct(me.poisonLv) * metaFactor(me, "poison") * 100) + "% 傷害（Boss 有上限）；疊滿觸發毒爆，造成最大生命 " + metaPctText(poisonBurstPct(me.poisonLv) * metaFactor(me, "poison") * 100) + "% 傷害並濺射周圍一半，毒層減半。";
       case "gale": return "疾風 Lv." + me.galeLv + "：子彈飛行速度 +" + Math.round(me.galeLv * 9) + "%，命中時有 " + Math.round(galeChance(me) * 100) + "% 機率額外射出一發。";
-      case "earth": return "大地 Lv." + me.earthLv + "：怪物接近防線 1/3 範圍內擊退大幅增強，命中擊退約 " + earthPushPx(me.earthLv, true, me) + " 距離並短暫定身（Boss 大幅減弱但仍會被推開），強震波推開周圍敵人並造成約 " + Math.round((0.16 + me.earthLv * 0.06) * 100) + "% 攻擊力，卡在防線門口也會被推離並打斷攻擊；較遠處只有約 " + earthPushPx(me.earthLv, false, me) + " 距離的小幅擊退與弱震波。每隻怪物擊退冷卻 1.5 秒（多人共用），冷卻中只吃傷害不擊退。";
+      case "earth": return "大地 Lv." + me.earthLv + "：怪物接近防線 1/3 範圍內擊退大幅增強，命中擊退約 " + earthPushPx(me.earthLv, true, me) + " 距離並短暫定身（Boss 大幅減弱但仍會被推開），強震波推開周圍敵人並造成約 " + Math.round((0.16 + me.earthLv * 0.06) * 100) + "% 攻擊力，卡在防線門口也會被推離並打斷攻擊；較遠處擊退與震波永遠弱化，只有約 " + earthPushPx(me.earthLv, false, me) + " 距離的小幅擊退與弱震波" + (hasMeta(me, "earth", 8) ? "（局外 Lv.8 震波範圍 +40%，遠區仍弱化）" : "") + "。每隻怪物擊退冷卻 1.5 秒（多人共用），冷卻中只吃傷害不擊退。";
       case "tide": return "潮汐 Lv." + me.tideLv + "：命中時水花往怪物身後傘狀濺射，扇形約 " + Math.round(tideHalfDeg(me.tideLv, me) * 2) + " 度、射程約 " + Math.round(tideRange(me.tideLv, me)) + "，對扇形內敵人造成約 " + Math.round((0.38 + me.tideLv * 0.09) * metaFactor(me, "tide") * 100) + "% 攻擊力（越遠越低），身前與角度外不受傷。";
       case "holy": return "聖光 Lv." + me.holyLv + "：你擊殺怪物時回復共享防線 " + holyHealAmt(me.holyLv, me).toFixed(2).replace(/\.00$/, "") + " 點血量，不增加任何傷害。";
       case "crit": return "目前暴擊率 " + Math.round(me.crit * 100) + "%" + (hasMeta(me, "crit", 8) ? "（含局外 Lv.8 初始 +15%）" : "") + "，暴擊造成 " + critDamageMul(me).toFixed(2).replace(/0$/, "") + " 倍傷害並有專屬音效。" + (hasMeta(me, "crit", 12) ? "局外 Lv.12：你造成的所有傷害都能暴擊（普攻、爆炸、閃電鏈、潮汐、大地震波、燃燒、毒傷、毒爆、爆燃等；只適用自己的傷害，不含隊友）。" : "");
@@ -4425,7 +4494,9 @@
         return "緊急修復 Lv." + rLv + "：選到立刻修復一次，之後每 " + REPAIR_CD + " 秒自動修復共享防線 " + metaPctText(repairPct(rLv) * metaFactor(me, "repair")) + "% 血量。" +
           (rCd > 0 ? "冷卻剩餘約 " + Math.ceil(rCd) + " 秒。" : "冷卻已完成，防線受傷時立即觸發（滿血不浪費）。");
       }
-      case "armor": return "共享防線血量上限目前 " + (snap ? snap.fenceMax : "—") + (snap && snap.fenceShield ? "，護盾 " + Math.ceil(snap.fenceShield) : "") + "，已加固 " + count + " / 5 層（每層上限 +" + metaPctText(40 * metaFactor(me, "armor")) + "% 並修復增加的部分）。";
+      case "armor": return "共享防線血量上限目前 " + (snap ? snap.fenceMax : "—") + (snap && snap.fenceShield ? "，護盾 " + Math.ceil(snap.fenceShield) : "") + "，已加固 " + count + " / 5 層（每層上限 +" + metaPctText(40 * metaFactor(me, "armor")) + "% 並修復增加的部分）。" +
+        (snap && snap.armorLivesMax ? "全隊保命剩餘 " + snap.armorLives + " / " + snap.armorLivesMax + " 次。" : "") +
+        (snap && snap.fenceInvuln > 0 ? "防線無敵中（剩 " + (+snap.fenceInvuln).toFixed(1) + " 秒）。" : "");
       case "xp": return "經驗結晶 Lv." + count + "：你擊殺獲得的經驗值總加成 +" + Math.round((XP_BONUS[count] || 0) * metaFactor(me, "xp")) + "%（" + (me.xpMul || 1).toFixed(2) + " 倍），升等更快。";
       default: return "";
     }
@@ -4453,7 +4524,8 @@
     var sig = ids.map(function (id) { return id + "x" + counts[id]; }).join("|") +
       "#" + skillDetailId + "#" + flashing +
       (me ? "#" + Math.round(me.atk) + "," + me.fireRate + "," + me.projectiles + "," + me.pierce + "," + me.boomLv + "," + me.frostLv + "," + me.chainLv + "," + (me.flameLv || 0) + "," + (me.poisonLv || 0) + "," + (me.galeLv || 0) + "," + (me.earthLv || 0) + "," + (me.tideLv || 0) + "," + (me.holyLv || 0) + "," + me.crit + "," + (snap ? snap.fenceMax : 0) +
-        "," + (me.repairLv || 0) + "," + Math.ceil(me.repairCd || 0) + "," + (me.xpMul || 1) + ",sp" + gameSpeed : "");
+        "," + (me.repairLv || 0) + "," + Math.ceil(me.repairCd || 0) + "," + (me.xpMul || 1) + ",sp" + gameSpeed +
+        ",al" + (snap ? (snap.armorLives || 0) : 0) + ",iv" + (snap ? Math.ceil(snap.fenceInvuln || 0) : 0) : "");
     if (hudCache.skills === sig) return;
     hudCache.skills = sig;
 
@@ -4797,6 +4869,10 @@
         burst(clamp(fx.x, 36, W - 36), FENCE_Y - 10, "#7dd3fc", 7, false);
         addFloater(clamp(fx.x, 70, W - 70), FENCE_Y - 28, "護盾 -" + fx.dmg, "#bae6fd", 14);
       }
+      else if (fx.k === "fenceInvuln") {
+        burst(clamp(fx.x, 36, W - 36), FENCE_Y - 12, "#ffd94d", 7, false);
+        addFloater(clamp(fx.x, 70, W - 70), FENCE_Y - 30, "無敵", "#ffd94d", 14);
+      }
       else if (fx.k === "holyHeal") {
         burst(clamp(fx.x, 36, W - 36), FENCE_Y - 6, "#ffe066", 5, false);
         burst(clamp(fx.x, 36, W - 36), FENCE_Y - 6, "#fff7d6", 3, false);
@@ -5056,6 +5132,28 @@
         ctx.moveTo(sx, FENCE_Y - 25);
         ctx.lineTo(sx + 12, FENCE_Y - 18);
         ctx.lineTo(sx, FENCE_Y - 11);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    if (snap && (snap.fenceInvuln || 0) > 0) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(255,217,77,.95)";
+      ctx.lineWidth = 5;
+      ctx.shadowColor = "rgba(255,180,58,.9)";
+      ctx.shadowBlur = 14;
+      ctx.beginPath();
+      ctx.moveTo(22, FENCE_Y - 30);
+      ctx.lineTo(W - 22, FENCE_Y - 30);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = "rgba(255,247,214,.85)";
+      ctx.lineWidth = 1.8;
+      for (var ix = 34; ix < W - 24; ix += 34) {
+        ctx.beginPath();
+        ctx.moveTo(ix, FENCE_Y - 23);
+        ctx.lineTo(ix + 12, FENCE_Y - 30);
+        ctx.lineTo(ix, FENCE_Y - 37);
         ctx.stroke();
       }
       ctx.restore();
@@ -5637,6 +5735,9 @@
           phase: snap.phase, runId: snap.runId || "", wave: snap.wave, kills: snap.kills,
           difficulty: snap.difficulty, endless: !!snap.endless, speed: sanitizeSpeed(snap.speed), time: snap.time,
           fenceHp: snap.fenceHp, fenceMax: snap.fenceMax, fenceShield: snap.fenceShield || 0,
+          armorLives: snap.armorLives || 0, armorLivesMax: snap.armorLivesMax || 0,
+          fenceInvuln: snap.fenceInvuln || 0, armorSaveUsed: !!snap.armorSaveUsed,
+          fenceSaveText: el.fenceSave ? el.fenceSave.textContent : "",
           zones: (snap.zones || []).length,
           enemies: snap.enemies.length,
           enemiesList: snap.enemies.map(function (e) { return { id: e.id, type: e.type, x: e.x, y: e.y, hp: e.hp, burn: !!e.burn, poisoned: !!e.poisoned, slowed: !!e.slowed }; }),
@@ -5712,7 +5813,28 @@
     },
     win: function () { if (S) endRun(true); },
     setWaveTime: function (t) { if (S) S.time = t; },
-    damageFence: function (n) { if (S) damageFence(n || 9999, W / 2, false); },
+    damageFence: function (n, enemyId) {
+      if (!S) return null;
+      var atk = null;
+      if (enemyId) S.enemies.forEach(function (e) { if (e.id === enemyId) atk = e; });
+      var lost = damageFence(n || 9999, atk ? atk.x : W / 2, atk ? atk.type === "boss" : false, atk);
+      return { lost: lost, phase: S.phase, fenceHp: Math.round(S.fenceHp), fenceMax: S.fenceMax,
+        fenceShield: Math.round(S.fenceShield || 0), armorLives: armorLivesLeft(),
+        armorLivesMax: armorLivesMax(), fenceInvuln: Math.round(fenceInvulnLeft() * 10) / 10,
+        armorSaveUsed: !!S.armorSaveUsed,
+        attackerHp: atk ? Math.round(atk.hp) : null, attackerDead: atk ? !!atk.dead : null };
+    },
+    armorInfo: function () {
+      if (!S) return null;
+      return { time: Math.round(S.time * 10) / 10, fenceHp: Math.round(S.fenceHp), fenceMax: S.fenceMax,
+        fenceShield: Math.round(S.fenceShield || 0), armorLives: armorLivesLeft(),
+        armorLivesMax: armorLivesMax(), armorLivesUsed: S.armorLivesUsed || 0,
+        fenceInvuln: Math.round(fenceInvulnLeft() * 10) / 10, armorSaveUsed: !!S.armorSaveUsed,
+        thorns: S.players.map(function (pl) {
+          return { id: pl.id, atk: Math.round(pl.atk * 10) / 10, armorMeta: metaLvOf(pl, "armor") };
+        }) };
+    },
+    advanceTime: function (sec) { if (S) S.time += Math.max(0, +sec || 0); return S ? S.time : null; },
     setFence: function (hp, max, shield) {
       if (S) {
         if (max) S.fenceMax = max;
@@ -5774,6 +5896,8 @@
       var decoded = decodeSnap(encodeSnap(snap));
       return {
         runId: decoded.runId, fenceShield: decoded.fenceShield, zones: decoded.zones.length,
+        armorLives: decoded.armorLives, armorLivesMax: decoded.armorLivesMax,
+        fenceInvuln: decoded.fenceInvuln, armorSaveUsed: decoded.armorSaveUsed,
         difficulty: decoded.difficulty, endless: decoded.endless, speed: decoded.speed,
         players: decoded.players.map(function (p) {
           return { id: p.id, meta: p.meta, basicAtkBonus: p.basicAtkBonus, equip: p.equip };
@@ -5783,6 +5907,10 @@
     setRepairCd: function (sec, id) { var p = simPlayer(id || myId); if (p) p.repairCd = Math.max(0, sec || 0); },
     sim: function () {
       return {
+        fence: S ? { hp: Math.round(S.fenceHp), max: S.fenceMax, shield: Math.round(S.fenceShield || 0),
+          armorLives: armorLivesLeft(), armorLivesMax: armorLivesMax(),
+          fenceInvuln: Math.round(fenceInvulnLeft() * 10) / 10, armorSaveUsed: !!S.armorSaveUsed,
+          time: Math.round(S.time * 10) / 10 } : null,
         enemies: S ? S.enemies.map(function (e) {
           return { id: e.id, type: e.type, x: Math.round(e.x), y: Math.round(e.y),
             hp: Math.round(e.hp), maxHp: Math.round(e.maxHp), dead: !!e.dead,
@@ -5806,6 +5934,19 @@
       applyEarthKnock(e, p, direct !== false);
       return { time: S.time, before: before,
         after: { y: e.y, knock: e.knock, stunUntil: e.stunUntil || 0, atkCd: e.atkCd, earthKbUntil: e.earthKbUntil || 0 } };
+    },
+    earthShock: function (x, y, playerId, excludeId) {
+      var pl = simPlayer(playerId || myId);
+      if (!S || !pl) return null;
+      var beforeFx = S.fxQueue.length;
+      earthShock(x, y, pl.atk, pl, excludeId || 0);
+      var quake = null;
+      S.fxQueue.slice(beforeFx).forEach(function (fx) { if (fx.k === "quake") quake = fx; });
+      return { radius: quake ? quake.maxR : null,
+        enemies: S.enemies.map(function (e) {
+          return { id: e.id, hp: Math.round(e.hp), knock: Math.round(e.knock || 0),
+            earthKbUntil: e.earthKbUntil || 0, dead: !!e.dead };
+        }) };
     },
     applyBurn: function (enemyId, stacks, playerId) {
       if (!S) return null;
