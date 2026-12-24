@@ -1027,7 +1027,11 @@
     wind: '<svg viewBox="0 0 24 24"><path d="M14.5 17c0 1.65-1.35 3-3 3s-3-1.35-3-3h2c0 .55.45 1 1 1s1-.45 1-1-.45-1-1-1H2v-2h9.5c1.65 0 3 1.35 3 3zM19 6.5C19 4.57 17.43 3 15.5 3S12 4.57 12 6.5h2c0-.83.67-1.5 1.5-1.5S17 5.67 17 6.5 16.33 8 15.5 8H2v2h13.5C17.43 10 19 8.43 19 6.5zM17.5 11H2v2h15.5c.83 0 1.5.67 1.5 1.5S18.33 16 17.5 16H12v2h5.5c1.93 0 3.5-1.57 3.5-3.5S19.43 11 17.5 11z"/></svg>',
     mountain: '<svg viewBox="0 0 24 24"><path d="M14 6l-3.75 5 2.85 3.8-1.6 1.2C9.81 13.75 7 10 7 10l-6 8h22L14 6z"/></svg>',
     waves: '<svg viewBox="0 0 24 24"><path d="M2 5.2c2.5-2.6 5-2.6 7.5 0s5 2.6 7.5 0c1.9-2 3.6-2.4 5-1.4v3.4c-1.4-1-3.1-.6-5 1.4-2.5 2.6-5 2.6-7.5 0S4.5 6.2 2 8.8V5.2zm0 6c2.5-2.6 5-2.6 7.5 0s5 2.6 7.5 0c1.9-2 3.6-2.4 5-1.4v3.4c-1.4-1-3.1-.6-5 1.4-2.5 2.6-5 2.6-7.5 0S4.5 12.2 2 14.8v-3.6zm0 6c2.5-2.6 5-2.6 7.5 0s5 2.6 7.5 0c1.9-2 3.6-2.4 5-1.4v3.4c-1.4-1-3.1-.6-5 1.4-2.5 2.6-5 2.6-7.5 0S4.5 18.2 2 20.8v-3.6z"/></svg>',
-    sparkle: '<svg viewBox="0 0 24 24"><path d="M11 1.5 12.9 8 19.5 10l-6.6 2L11 18.5 9.1 12 2.5 10l6.6-2L11 1.5zm8.5 11.5.9 3 3 1-3 1-.9 3-.9-3-3-1 3-1 .9-3zM5.5 15l.8 2.7L9 18.5l-2.7.8L5.5 22l-.8-2.7L2 18.5l2.7-.8L5.5 15z"/></svg>'
+    sparkle: '<svg viewBox="0 0 24 24"><path d="M11 1.5 12.9 8 19.5 10l-6.6 2L11 18.5 9.1 12 2.5 10l6.6-2L11 1.5zm8.5 11.5.9 3 3 1-3 1-.9 3-.9-3-3-1 3-1 .9-3zM5.5 15l.8 2.7L9 18.5l-2.7.8L5.5 22l-.8-2.7L2 18.5l2.7-.8L5.5 15z"/></svg>',
+    resonance: '<svg viewBox="0 0 24 24"><path d="M2 10.8h4.1l1.9-5.6 3.9 13.2 2.7-7.6H22v2.4h-5.8l-2.2 6.2a1.2 1.2 0 0 1-2.3-.2L8.5 8.4l-1.2 4.8H2v-2.4z"/></svg>',
+    void: '<svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 1.8a10.2 10.2 0 1 0 0 20.4 10.2 10.2 0 0 0 0-20.4zm0 3.4a6.8 6.8 0 1 1 0 13.6 6.8 6.8 0 0 1 0-13.6zm0 4.1a2.7 2.7 0 1 0 0 5.4 2.7 2.7 0 0 0 0-5.4z"/></svg>',
+    gravity: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.6"/><ellipse cx="12" cy="12" rx="10" ry="4.3" fill="none" stroke="currentColor" stroke-width="2.1" transform="rotate(-18 12 12)"/><circle cx="20.6" cy="8.2" r="1.9"/></svg>',
+    bounce: '<svg viewBox="0 0 24 24"><path d="M2.6 21.4 8 7.6l3.6 6.2L17.4 3l1.7 1.1L21.6 1.8l-.9 5.4-1.9-.8-5.2 11-3.7-6.3-4.8 12-2.5-1.7z"/></svg>'
   };
 
   /* 通用強化定案（2026-12-22）：8 張全部最多 5 層，層數被砍的每層數值調升。
@@ -1042,6 +1046,28 @@
     var metaLv = typeof ownerOrMetaLv === "number" ? ownerOrMetaLv : metaLvOf(ownerOrMetaLv, "holy");
     return lv + 1 + metaLv * 0.15 + (metaLv >= 15 ? 0.6 : 0);
   } // 聖光局內 Lv.1-5 每殺固定回復 2-6 點，局外每級再 +0.15 點
+
+  /* 新增四種屬性（v2026-12-24.8）：共鳴／虛空／重力／彈跳，數值表集中於此，
+     技能說明、詳細說明與戰鬥公式共用同一份，避免文案與實作不一致。 */
+  var RESONANCE_PCT = [0, 0.007, 0.010, 0.013, 0.017, 0.022]; // 防線最大生命比例（不設上限）
+  var VOID_PER_STACK = [0, 0.02, 0.025, 0.03, 0.035, 0.04];   // 每層印記：全隊傷害提高
+  var VOID_EXEC_SMALL = [0, 0.08, 0.10, 0.12, 0.14, 0.16];   // 局外 Lv.8 小怪斬殺門檻
+  var VOID_EXEC_BOSS = [0, 0.06, 0.07, 0.08, 0.09, 0.10];    // 局外 Lv.12 Boss 斬殺門檻
+  var GRAVITY_CHANCE = [0, 0.06, 0.08, 0.10, 0.12, 0.15];    // 命中召喚重力場機率
+  var GRAVITY_RADIUS = [0, 78, 86, 94, 102, 110];            // 重力場半徑
+  var GRAVITY_PULL = [0, 55, 65, 75, 85, 95];                // 連續拉怪速度（距離/秒）
+  var BOUNCE_COUNT = [0, 1, 2, 3, 4, 5];                     // 命中怪物彈射次數
+  function resonancePct(lv) { return RESONANCE_PCT[Math.max(0, Math.min(5, lv))] || 0; }
+  function voidPerStack(lv) { return VOID_PER_STACK[Math.max(0, Math.min(5, lv))] || 0; }
+  function gravityChance(owner) {
+    if (!owner || !(owner.gravityLv > 0)) return 0;
+    var lv = metaLvOf(owner, "gravity");
+    return GRAVITY_CHANCE[Math.min(5, owner.gravityLv)] + lv * 0.005 + (lv >= META_MAX_LV ? 0.02 : 0);
+  }
+  function bounceCountFor(owner) {
+    if (!owner || !(owner.bounceLv > 0)) return 0;
+    return BOUNCE_COUNT[Math.min(5, owner.bounceLv)] + (hasMeta(owner, "bounce", 12) ? 2 : 0);
+  }
 
   /* 技能：desc(p, S) 用該玩家目前數值產生說明；apply(p, S) 由房主執行。
      apply 在 skillCounts 累加之前呼叫，故「下一層」= 目前層數 + 1。 */
@@ -1087,6 +1113,41 @@
         ? "你擊殺怪物時回復共享防線 " + holyHealAmt(1, p).toFixed(2).replace(/\.00$/, "") + " 點血量（不增加傷害）" + (hasMeta(p, "holy", 8) ? "；回血溢出轉無上限護盾" : "") + (hasMeta(p, "holy", 4) ? "；殺 Boss 回血 10 倍" : "") + (hasMeta(p, "holy", 12) ? "；防線低於 35% 回血翻倍" : "")
         : "擊殺回復量提升至 " + holyHealAmt(p.holyLv + 1, p).toFixed(2).replace(/\.00$/, "") + " 點（目前 Lv." + p.holyLv + " 回 " + holyHealAmt(p.holyLv, p).toFixed(2).replace(/\.00$/, "") + " 點，不增加傷害）" + (hasMeta(p, "holy", 8) ? "；回血溢出轉無上限護盾" : ""); },
       apply: function (p) { p.holyLv += 1; } },
+    { id: "resonance", name: "共鳴彈頭", icon: "resonance", color: "#f472b6", weight: 6, max: 5, element: true, short: "防線生命比例增傷",
+      desc: function (p, S) { var lv = p.resonanceLv + 1;
+        return "命中額外造成防線最大生命 " + metaPctText(resonancePct(lv) * metaFactor(p, "resonance") * 100) + "% 傷害，不設上限，搭配生命流越打越痛" +
+          (S && S.fenceMax ? "（目前上限 " + S.fenceMax + "，約 +" + Math.round(S.fenceMax * resonancePct(lv) * metaFactor(p, "resonance")) + "）" : "") +
+          (hasMeta(p, "resonance", 4) ? "；滿血時共鳴傷害 +50%" : "") +
+          (hasMeta(p, "resonance", 8) ? "；再加護盾值的 3%" : "") +
+          (hasMeta(p, "resonance", 12) ? "；你擊殺怪物使防線上限 +1（Boss +10）" : "") +
+          (p.resonanceLv > 0 ? "（目前 Lv." + p.resonanceLv + "）" : ""); },
+      apply: function (p) { p.resonanceLv += 1; } },
+    { id: "void", name: "虛空彈頭", icon: "void", color: "#818cf8", weight: 6, max: 5, element: true, short: "印記增傷＋斬殺",
+      desc: function (p) { var lv = p.voidLv + 1;
+        return "命中疊虛空印記（最多 5 層、持續 4 秒可刷新），每層使怪物受到全隊傷害 +" +
+          metaPctText(voidPerStack(lv) * metaFactor(p, "void") * 100) + "%" +
+          (hasMeta(p, "void", 4) ? "；疊滿瞬間造成最大生命 5% 傷害（每隻一次）" : "") +
+          (hasMeta(p, "void", 8) ? "；命中時小怪生命低於 " + Math.round(VOID_EXEC_SMALL[lv] * 100) + "% 直接斬殺" : "") +
+          (hasMeta(p, "void", 12) ? "；Boss 低於 " + Math.round(VOID_EXEC_BOSS[lv] * 100) + "% 也斬殺" : "") +
+          (p.voidLv > 0 ? "（目前 Lv." + p.voidLv + "）" : ""); },
+      apply: function (p) { p.voidLv += 1; } },
+    { id: "gravity", name: "重力彈頭", icon: "gravity", color: "#fbbf24", weight: 6, max: 5, element: true, short: "機率重力場拉怪",
+      desc: function (p) { var lv = p.gravityLv + 1;
+        return "命中 " + metaPctText((GRAVITY_CHANCE[lv] + metaLvOf(p, "gravity") * 0.005 + (metaLvOf(p, "gravity") >= 15 ? 0.02 : 0)) * 100) +
+          "% 機率在命中點召喚重力場 " + (hasMeta(p, "gravity", 8) ? "3.5" : "2.5") + " 秒，連續把怪物往中心拉（全場至多 " +
+          (hasMeta(p, "gravity", 8) ? 4 : 3) + " 個，滿了不召喚）" +
+          (hasMeta(p, "gravity", 4) ? "；場內怪物每 0.5 秒受攻擊力 15% 傷害" : "") +
+          (hasMeta(p, "gravity", 12) ? "；場消失時坍縮造成最大生命 3%＋攻擊力 200% 傷害" : "") +
+          (p.gravityLv > 0 ? "（目前 Lv." + p.gravityLv + "）" : ""); },
+      apply: function (p) { p.gravityLv += 1; } },
+    { id: "bounce", name: "彈跳彈頭", icon: "bounce", color: "#34d399", weight: 7, max: 5, element: true, short: "最外側一發鋸齒彈射",
+      desc: function (p) { var lv = p.bounceLv + 1;
+        return (hasMeta(p, "bounce", 8) ? "左右最外側各一發" : "靠牆側最外側一發") +
+          "改為斜射彈跳彈：撞牆反彈不耗次數，命中怪物左右反向繼續往上彈射 " +
+          (BOUNCE_COUNT[lv] + (hasMeta(p, "bounce", 12) ? 2 : 0)) + " 次，每次彈射後傷害" +
+          (hasMeta(p, "bounce", 4) ? " +15%" : "剩 85%") + "；穿透優先，穿透用完下一次命中才彈射" +
+          (p.bounceLv > 0 ? "（目前 Lv." + p.bounceLv + "）" : ""); },
+      apply: function (p) { p.bounceLv += 1; } },
     { id: "crit", name: "致命瞄準", icon: "target", color: "#ff8fb3", weight: 8, max: 5,
       desc: function (p) { return "你的暴擊率 +18%，暴擊造成 " + critDamageMul(p).toFixed(2).replace(/0$/, "") + " 倍傷害（目前 " + Math.round(p.crit * 100) + "% → " + Math.round(Math.min(0.9, p.crit + 0.18) * 100) + "%）" + (hasMeta(p, "crit", 12) ? "；你造成的所有傷害都能暴擊（只適用自己的傷害，不含隊友）" : ""); },
       apply: function (p) { p.crit = Math.min(0.9, p.crit + 0.18); } },
@@ -1119,9 +1180,10 @@
   ];
   function skillById(id) { for (var i = 0; i < SKILLS.length; i++) if (SKILLS[i].id === id) return SKILLS[i]; return null; }
 
-  /* 屬性武器技能卡：共 9 種，遊戲外裝備 3 種，只有裝備的進該玩家升等卡池。
-     通用強化 8 張不變；卡池 = 8 通用 + 裝備的 3 屬性。 */
-  var ELEMENT_IDS = ["boom", "frost", "chain", "flame", "poison", "gale", "earth", "tide", "holy"];
+  /* 屬性武器技能卡：共 13 種，遊戲外裝備 3 種，只有裝備的進該玩家升等卡池。
+     通用強化 8 張不變；卡池 = 8 通用 + 裝備的 3 屬性 = 11 張。 */
+  var ELEMENT_IDS = ["boom", "frost", "chain", "flame", "poison", "gale", "earth", "tide", "holy",
+    "resonance", "void", "gravity", "bounce"];
   var DEFAULT_EQUIP = ["boom", "frost", "chain"];
   function sanitizeEquip(list) {
     if (!Array.isArray(list)) return DEFAULT_EQUIP.slice();
@@ -1156,9 +1218,9 @@
     return false;
   }
   /* ================= 局外技能卡強化（錢錢 / Lv.0-15） =================
-     17 張卡全部可強化；每級提升該卡效果，Lv.4/8/12 解鎖特殊強化，
+     21 張卡全部可強化；每級提升該卡效果，Lv.4/8/12 解鎖特殊強化，
      Lv.15 再給該卡效果 +10% 畢業獎勵。任何卡升級都增加普攻攻擊力，
-     等級越高、該級增加越多；總加成不設上限（17 張全滿約 +116%）。
+     等級越高、該級增加越多；總加成不設上限（21 張全滿約 +142.8%）。
      錢錢、強化與已結算局 ID 存在各自裝置，進房同步給房主權威套用。 */
   var META_MAX_LV = 15;
   var META_COSTS = [50, 80, 120, 180, 260, 360, 480, 620, 780, 960, 1160, 1380, 1620, 1880, 2160];
@@ -1217,7 +1279,19 @@
       specials: ["潮汐濺射命中的怪物被水流緩速", "濺射形成回浪，再對扇形內敵人造成 35% 濺射傷害", "潮汐扇形角度 +30 度、射程 +25%"] },
     holy: { per: "聖光每殺回復 +0.15 點（小數累計）",
       effect: function (lv) { return "聖光每殺回復額外 +" + (lv * 0.15 + (lv >= 15 ? 0.6 : 0)).toFixed(2).replace(/\.00$/, "") + " 點"; },
-      specials: ["擊殺 Boss 時，聖光回血變為 10 倍", "聖光回血溢出全數轉護盾；護盾無上限、可無限疊加", "防線生命低於 35% 時，聖光回血翻倍"] }
+      specials: ["擊殺 Boss 時，聖光回血變為 10 倍", "聖光回血溢出全數轉護盾；護盾無上限、可無限疊加", "防線生命低於 35% 時，聖光回血翻倍"] },
+    resonance: { per: "共鳴額外傷害（防線最大生命比例）+2.5%",
+      effect: function (lv) { return "共鳴額外傷害比例 +" + metaPctText((metaFactorForLv(lv) - 1) * 100) + "%（局內 Lv.5 由防線最大生命 2.2% 提升至 " + metaPctText(2.2 * metaFactorForLv(lv)) + "%，不設上限）"; },
+      specials: ["防線滿血時，共鳴額外傷害 +50%", "共鳴額外傷害再加目前護盾值的 3%（護盾無上限，共鳴跟著成長）", "你擊殺怪物時，防線最大生命 +1（只加上限、不回復當前生命），擊殺 Boss +10；本局內永久累計"] },
+    void: { per: "虛空印記每層增傷效果 +2.5%",
+      effect: function (lv) { return "虛空印記每層增傷 +" + metaPctText((metaFactorForLv(lv) - 1) * 100) + "%（局內 Lv.5 每層由 +4% 提升至 +" + metaPctText(4 * metaFactorForLv(lv)) + "%，滿 5 層全隊傷害約 +" + metaPctText(20 * metaFactorForLv(lv)) + "%）"; },
+      specials: ["印記疊滿 5 層瞬間，造成該怪物最大生命 5% 傷害；每隻怪物至多觸發一次，印記不清除", "解鎖斬殺小怪：你命中時，小怪生命比例低於門檻（依局內等級 8%/10%/12%/14%/16%）直接斬殺，擊殺獎勵照常歸你", "解鎖斬殺 Boss：你命中時，Boss 生命比例低於門檻（依局內等級 6%/7%/8%/9%/10%）直接斬殺"] },
+    gravity: { per: "重力場召喚機率 +0.5 個百分點",
+      effect: function (lv) { return "重力場召喚機率額外 +" + metaPctText(lv * 0.5 + (lv >= 15 ? 2 : 0)) + " 個百分點（局內 Lv.5 由 15% 提升至 " + metaPctText(15 + lv * 0.5 + (lv >= 15 ? 2 : 0)) + "%）"; },
+      specials: ["場內怪物每 0.5 秒受到你攻擊力 15% 傷害（重疊場不疊加，傷害歸屬召喚者）", "重力場上限增加到 4 個（全場共用，任一已選重力的玩家有 Lv.8 即生效），你召喚的場持續時間 +1 秒", "重力場消失時坍縮，對場內怪物造成最大生命 3%＋你的攻擊力 200% 傷害（無定身）"] },
+    bounce: { per: "彈跳彈傷害 +2.5%",
+      effect: function (lv) { return "彈跳彈傷害 +" + metaPctText((metaFactorForLv(lv) - 1) * 100) + "%"; },
+      specials: ["每次彈射後傷害不衰減，反而 +15%（越彈越痛）", "左右最外側各一發彈跳彈，分別往兩側牆斜射（只有一發子彈時維持一發）", "彈射次數 +2"] }
   };
   /* 技能卡詳細說明：基礎效果一句話機制＋局內 Lv.1-5 每層數值。
      數值為局內基礎值（未含局外強化加成），與戰鬥 code 公式逐項對齊：
@@ -1266,6 +1340,22 @@
       rows: ["扇形約 102 度、射程約 113，濺射攻擊力 47%", "扇形約 110 度、射程約 131，濺射 56%", "扇形約 118 度、射程約 149，濺射 65%", "扇形約 126 度、射程約 167，濺射 74%", "扇形約 134 度、射程約 185，濺射 83%"] },
     holy: { base: "你擊殺怪物時回復共享防線血量（每殺回復量依局內等級，見下表），不增加傷害。局外 Lv.4 擊殺 Boss 回血 10 倍；Lv.8 回血溢出全數轉護盾，護盾無上限、可無限疊加；Lv.12 防線生命低於 35% 時回血翻倍。",
       rows: ["每擊殺 1 隻回復防線 2 點", "每殺回復 3 點", "每殺回復 4 點", "每殺回復 5 點", "每殺回復 6 點"] },
+    resonance: { base: "子彈命中時額外造成共享防線「最大生命」比例的傷害，與普攻傷害合併顯示、不設上限；防線加固把上限撐得越高，共鳴越痛，專配生命流。局外 Lv.4 滿血時共鳴傷害 +50%；Lv.8 再加護盾值的 3%；Lv.12 你擊殺怪物使防線最大生命 +1（Boss +10，只加上限不回血），本局永久累計。",
+      rows: ["命中額外造成防線最大生命 0.7% 傷害", "額外造成最大生命 1.0% 傷害", "額外造成最大生命 1.3% 傷害", "額外造成最大生命 1.7% 傷害", "額外造成最大生命 2.2% 傷害"] },
+    void: { base: "子彈命中疊加虛空印記（最多 5 層、持續 4 秒，重複命中刷新；多人裝備虛空共用同一組層數，每層效果取較強者），被標記的怪物受到全隊所有傷害提高。局外 Lv.4 疊滿 5 層瞬間造成最大生命 5% 傷害（每隻至多一次）；Lv.8 解鎖斬殺小怪、Lv.12 解鎖斬殺 Boss（以命中造成傷害後的生命比例判定，擊殺獎勵照常）。",
+      rows: ["每層印記使怪物受到全隊傷害 +2%（滿層 +10%）；斬殺門檻小怪 8%、Boss 6%（需局外解鎖）",
+             "每層 +2.5%（滿層 +12.5%）；斬殺門檻小怪 10%、Boss 7%",
+             "每層 +3%（滿層 +15%）；斬殺門檻小怪 12%、Boss 8%",
+             "每層 +3.5%（滿層 +17.5%）；斬殺門檻小怪 14%、Boss 9%",
+             "每層 +4%（滿層 +20%）；斬殺門檻小怪 16%、Boss 10%"] },
+    gravity: { base: "子彈命中時有機率在命中點召喚重力場，持續 2.5 秒連續把場內怪物往中心拉（越接近中心拉力越弱、不抖動；怪物自身前進照常，Boss 拉速大幅減弱）。全場共用至多 3 個場，滿了觸發也不召喚、不取代舊場，要等最早的場消失。局外 Lv.4 場內每 0.5 秒受攻擊力 15% 傷害（重疊不疊加）；Lv.8 上限 4 個且持續 +1 秒；Lv.12 消失時坍縮造成最大生命 3%＋攻擊力 200% 傷害。",
+      rows: ["命中 6% 機率召喚重力場，半徑約 78，拉速約 55 距離/秒，持續 2.5 秒",
+             "機率 8%，半徑約 86，拉速約 65/秒",
+             "機率 10%，半徑約 94，拉速約 75/秒",
+             "機率 12%，半徑約 102，拉速約 85/秒",
+             "機率 15%，半徑約 110，拉速約 95/秒"] },
+    bounce: { base: "只有一發子彈適用：多重平行彈中靠牆側最外側那發改為往近牆斜射約 35 度的彈跳彈，其他平行彈維持直射；只有一發時該發即彈跳彈。撞牆反彈不消耗次數；命中怪物左右反向、繼續往上鋸齒彈射，每次彈射後傷害剩 85%，次數用完後下一次命中消失。穿透優先：先消耗穿透直穿，穿透用完下一次命中才彈射，彈射後穿透次數重置。疾風額外彈不是彈跳彈。局外 Lv.4 彈射後傷害改為 +15%；Lv.8 左右最外側各一發；Lv.12 彈射次數 +2。",
+      rows: ["彈跳彈命中怪物可彈射 1 次，彈射後傷害剩 85%", "可彈射 2 次", "可彈射 3 次", "可彈射 4 次", "可彈射 5 次"] },
     crit: { base: "提升暴擊率，暴擊造成 2 倍傷害（初始暴擊率 5%）。",
       rows: ["暴擊率 +18%（5% → 23%）", "再 +18%（→ 41%）", "再 +18%（→ 59%）", "再 +18%（→ 77%）", "再 +18%（→ 90% 上限）"] },
     repair: { base: "選到當下無視冷卻立刻修復一次，之後每 20 秒自動修復共享防線；未達局外 Lv.12 時滿血保持就緒、不浪費。局外 Lv.4 每次觸發額外獲得完整修復量 25% 護盾（不論實際補到多少生命，滿血溢出也照算）；Lv.8 防線生命低於 35% 時冷卻速度 2 倍；Lv.12 修復溢出全數轉護盾，生命滿也會繼續修復疊護盾，護盾無上限、可無限疊加。",
@@ -1529,6 +1619,10 @@
       case "earth": return p.earthLv || 0;
       case "tide": return p.tideLv || 0;
       case "holy": return p.holyLv || 0;
+      case "resonance": return p.resonanceLv || 0;
+      case "void": return p.voidLv || 0;
+      case "gravity": return p.gravityLv || 0;
+      case "bounce": return p.bounceLv || 0;
       default: return 0;
     }
   }
@@ -1546,7 +1640,8 @@
     atk: "common", rate: "common", repair: "common",
     boom: "rare", frost: "rare", crit: "rare", armor: "rare", xp: "rare",
     flame: "rare", poison: "rare", gale: "rare", earth: "rare", tide: "rare", holy: "rare",
-    multi: "legend", pierce: "legend", chain: "legend"
+    resonance: "rare", gravity: "rare", bounce: "rare",
+    multi: "legend", pierce: "legend", chain: "legend", void: "legend"
   };
   function skillRarity(id) { return RARITIES[SKILL_RARITY[id]] || RARITIES.common; }
 
@@ -1625,6 +1720,7 @@
       fireRate: 2.6, projectiles: 1, pierce: 0,
       boomLv: 0, frostLv: 0, chainLv: 0,
       flameLv: 0, poisonLv: 0, galeLv: 0, earthLv: 0, tideLv: 0, holyLv: 0,
+      resonanceLv: 0, voidLv: 0, gravityLv: 0, bounceLv: 0,
       galeHitCount: 0, galeStillTime: 0, galeStillActive: false, galePending: [], // 疾風保底計數（0–4）／站定計時／保底雙發第二發佇列
       equip: sanitizeEquip(equip), crit: 0.05 + (cleanMeta.crit >= 8 ? 0.15 : 0), xpMul: 1, // 致命瞄準局外 Lv.8：初始暴擊率 +15%，開局即有
       repairLv: 0, repairCd: 0, // 緊急修復等級與冷卻剩餘秒數（0 = 冷卻完成，待防線受傷觸發）
@@ -1644,7 +1740,7 @@
       runId: runId || "", time: 0, wave: 1, waveStartedAt: 0, kills: 0,
       fenceHp: 520, fenceMax: 520, fenceShield: 0, armorSaveUsed: false, armorLivesUsed: 0, fenceInvulnUntil: 0,
       players: players,
-      enemies: [], bullets: [], orbs: [], zones: [],
+      enemies: [], bullets: [], orbs: [], zones: [], gravityFields: [],
       spawnCd: 0.7, nextId: 1, fxQueue: [], bannerQueue: []
     };
   }
@@ -1968,7 +2064,7 @@
       return META_GENERIC_IDS.concat(ELEMENT_IDS);
     }
     function tabsHtml() {
-      var defs = [["all", "全部", 17], ["element", "屬性", ELEMENT_IDS.length], ["generic", "通用", META_GENERIC_IDS.length]];
+      var defs = [["all", "全部", SKILLS.length], ["element", "屬性", ELEMENT_IDS.length], ["generic", "通用", META_GENERIC_IDS.length]];
       return defs.map(function (d) {
         var on = metaFilter === d[0];
         return '<button class="meta-tab' + (on ? " on" : "") + '" type="button" role="tab" data-meta-filter="' + d[0] +
@@ -1979,7 +2075,7 @@
     openScreen(
       '<div class="panel meta-panel">' +
         "<h2>技能卡強化</h2>" +
-        '<p class="sub">點小圖看詳情與強化。17 張卡都能升到 Lv.15，Lv.4 / 8 / 12 解鎖特殊強化，任何卡升級都增加普攻攻擊力。</p>' +
+        '<p class="sub">點小圖看詳情與強化。21 張卡都能升到 Lv.15，Lv.4 / 8 / 12 解鎖特殊強化，任何卡升級都增加普攻攻擊力。</p>' +
         '<div class="meta-top"><div id="metaSummaryWrap">' + metaSummaryHtml() + "</div>" +
           '<div class="meta-tabs" id="metaTabs" role="tablist" aria-label="技能卡分類篩選">' + tabsHtml() + "</div>" +
         "</div>" +
@@ -1992,7 +2088,7 @@
         recordLineHtml() +
         '<div class="save-box">' +
           "<h3>匯出 / 匯入存檔碼</h3>" +
-          "<p>存檔碼包含錢錢、17 張卡強化等級、裝備的 3 種屬性卡、已解鎖難度與最高無盡紀錄。換手機或清瀏覽器資料前，先匯出保存；匯入會覆蓋目前的存檔。</p>" +
+          "<p>存檔碼包含錢錢、21 張卡強化等級、裝備的 3 種屬性卡、已解鎖難度與最高無盡紀錄。換手機或清瀏覽器資料前，先匯出保存；匯入會覆蓋目前的存檔。</p>" +
           '<textarea class="save-code" id="saveCode" aria-label="存檔碼" placeholder="按「匯出存檔碼」產生，或貼上存檔碼後按「匯入」"></textarea>' +
           '<div class="save-actions">' +
             '<button class="ghost-btn" id="btnExportSave" type="button">匯出存檔碼</button>' +
@@ -2002,7 +2098,7 @@
           '<div class="status-line" id="saveStatus"></div>' +
         "</div>" +
         '<div class="stack"><button class="big-btn" id="btnMetaBack" type="button">返回首頁</button></div>' +
-        '<div class="version-line" style="text-align:center">v2026-12-24.7 · 護盾無上限／說明優化</div>' +
+        '<div class="version-line" style="text-align:center">v2026-12-24.8 · 新增共鳴／虛空／重力／彈跳彈頭</div>' +
       "</div>"
     );
     el.screen.scrollTop = oldScroll;
@@ -2263,7 +2359,7 @@
     prepState = null;
   }
   function prepTabsHtml() {
-    var defs = [["equip", "換技能（9 選 3）"], ["meta", "技能卡強化"]];
+    var defs = [["equip", "換技能（13 選 3）"], ["meta", "技能卡強化"]];
     return '<div class="prep-tabs" role="tablist" aria-label="換技能或強化">' + defs.map(function (d) {
       var on = prepState.kind === d[0];
       return '<button class="meta-tab' + (on ? " on" : "") + '" type="button" role="tab" data-prep-tab="' + d[0] +
@@ -2271,7 +2367,7 @@
     }).join("") + "</div>";
   }
   function prepMetaTabsHtml() {
-    var defs = [["all", "全部", 17], ["element", "屬性", ELEMENT_IDS.length], ["generic", "通用", META_GENERIC_IDS.length]];
+    var defs = [["all", "全部", SKILLS.length], ["element", "屬性", ELEMENT_IDS.length], ["generic", "通用", META_GENERIC_IDS.length]];
     return defs.map(function (d) {
       var on = metaFilter === d[0];
       return '<button class="meta-tab' + (on ? " on" : "") + '" type="button" role="tab" data-meta-filter="' + d[0] +
@@ -2289,7 +2385,7 @@
     if (prepState.kind === "equip") {
       var draft = prepState.draft;
       body.innerHTML = prepTabsHtml() +
-        '<p class="prep-sub">從 9 種屬性卡選 3 種裝備，升等時只有這 3 種會進你的卡池。' + esc(prepContextNote()) + "</p>" +
+        '<p class="prep-sub">從 13 種屬性卡選 3 種裝備，升等時只有這 3 種會進你的卡池。' + esc(prepContextNote()) + "</p>" +
         '<div class="equip-head"><span class="t">武器裝備 · 屬性技能卡</span><span class="c' +
           (draft.length !== 3 ? " warn" : "") + '">已選 ' + draft.length + " / 3" +
           (draft.length < 3 ? "，還差 " + (3 - draft.length) + " 種" : "") + "</span></div>" +
@@ -2443,7 +2539,7 @@
         '<label class="field-lab" for="nameIn">你的暱稱（可留空）</label>' +
         '<input class="text-in" id="nameIn" maxlength="10" placeholder="例如：布丁" value="' + esc(myName) + '" autocomplete="off">' +
         '<div class="equip-head"><span class="t">武器裝備 · 屬性技能卡</span><span class="c" id="equipCount"></span></div>' +
-        '<p class="equip-sub">從 9 種屬性卡選 3 種裝備（每人可不同）。進遊戲升等時，只有你裝備的這 3 種屬性卡會進卡池，通用強化照常出現。選擇會存在這台裝置。</p>' +
+        '<p class="equip-sub">從 13 種屬性卡選 3 種裝備（每人可不同）。進遊戲升等時，只有你裝備的這 3 種屬性卡會進卡池，通用強化照常出現。選擇會存在這台裝置。</p>' +
         '<div class="equip-grid" id="equipGrid">' + equipGridHtml() + "</div>" +
         metaSummaryHtml() +
         recordLineHtml() +
@@ -2468,10 +2564,10 @@
           '<div class="row"><span class="dot">2</span><span>砲台<b>直直往前射擊</b>，不會自動瞄準。拖曳畫面（或 ← → / A D）移動砲台，對準怪物站位才能命中；命中、暴擊與擊殺都有音效，可用右上「音效」開關靜音。局內左上可切<b>1 倍速 / 2 倍速</b>（聯機由房主控制、同步全隊，客人只能看目前速度）；<b>單人</b>另有<b>暫停 / 繼續</b>，切到背景也會自動暫停。</span></div>' +
           '<div class="row"><span class="dot">3</span><span>擊殺得<b>經驗</b>，每人獨立升等三選一技能：卡池是 8 張通用強化＋你裝備的 3 種屬性卡。不喜歡可按<b>洗牌</b>換一組（新三個不會跟上一組重複）；選技能只停自己的砲台，隊友繼續打。選過的技能會顯示在<b>右上角技能欄</b>，點圖示可看目前效果。</span></div>' +
           '<div class="row"><span class="dot">4</span><span>怪物碰到防線會攻擊<b>共享防線</b>，血量歸零全隊失敗。</span></div>' +
-          '<div class="row"><span class="dot">5</span><span>每局依到達波數獲得<b>錢錢</b>，普通通關 800、精英 1400、噩夢 2400。用錢錢在「技能卡強化」把 17 張卡升到 Lv.15（首頁、大廳、結算畫面都能開）；每升 4 級解鎖特殊強化，任何卡升級也會增加普攻攻擊力。</span></div>' +
+          '<div class="row"><span class="dot">5</span><span>每局依到達波數獲得<b>錢錢</b>，普通通關 800、精英 1400、噩夢 2400。用錢錢在「技能卡強化」把 21 張卡升到 Lv.15（首頁、大廳、結算畫面都能開）；每升 4 級解鎖特殊強化，任何卡升級也會增加普攻攻擊力。</span></div>' +
           '<div class="row"><span class="dot">6</span><span><b>難度與無盡</b>：普通通關解鎖精英、精英通關解鎖噩夢，房主在大廳選難度。通關 10 波後可選<b>進入無盡</b>，第 11 波起怪物持續變強、每 4 波 Boss，看全隊能守到第幾波；無盡每守滿一波 +120 錢錢（依難度倍率），結束時一次結算。</span></div>' +
         "</div>" +
-        '<div class="version-line">v2026-12-24.7 · 護盾無上限／說明優化</div>' +
+        '<div class="version-line">v2026-12-24.8 · 新增共鳴／虛空／重力／彈跳彈頭</div>' +
       "</div>"
     );
     Array.prototype.forEach.call(document.querySelectorAll("#equipGrid .equip-card"), function (card) {
@@ -2990,16 +3086,19 @@
           sanitizeEquip(p.equip), p.repairLv || 0, r1(p.repairCd || 0),
           SKILLS.map(function (sk) { return metaLvOf(p, sk.id); }), r3(p.basicAtkBonus || basicAtkBonus(p)),
           Math.floor(p.maxedMoney || 0),
-          Math.max(0, Math.min(4, Math.floor(+p.galeHitCount || 0))), p.galeStillActive ? 1 : 0];
+          Math.max(0, Math.min(4, Math.floor(+p.galeHitCount || 0))), p.galeStillActive ? 1 : 0,
+          p.resonanceLv || 0, p.voidLv || 0, p.gravityLv || 0, p.bounceLv || 0];
       }),
       en: s.enemies.map(function (e) {
         return [e.id, ENEMY_ORDER.indexOf(e.type), Math.round(e.x), Math.round(e.y), e.r,
           Math.ceil(e.hp), Math.ceil(e.maxHp), r3(e.flash), r3(e.slowed), r3(e.seed),
-          e.burn ? 1 : 0, e.poisoned ? 1 : 0, e.frozen ? 1 : 0];
+          e.burn ? 1 : 0, e.poisoned ? 1 : 0, e.frozen ? 1 : 0,
+          Math.max(0, Math.min(5, Math.floor(+e.voidStacks || 0)))];
       }),
-      bu: s.bullets.map(function (b) { return [b.id, b.owner, Math.round(b.x), Math.round(b.y), Math.round(b.vx), Math.round(b.vy), b.r, b.galeGuarantee ? 2 : b.galeExtra ? 1 : 0]; }),
+      bu: s.bullets.map(function (b) { return [b.id, b.owner, Math.round(b.x), Math.round(b.y), Math.round(b.vx), Math.round(b.vy), b.r, b.galeGuarantee ? 2 : b.galeExtra ? 1 : 0, b.bounce ? 1 : 0]; }),
       or: s.orbs.map(function (o) { return [o.id, o.owner, Math.round(o.x), Math.round(o.y)]; }),
       zo: (s.zones || []).map(function (z) { return [z.id, Math.round(z.x), Math.round(z.y), Math.round(z.r)]; }),
+      gf: (s.gravityFields || []).map(function (g) { return [g.id, Math.round(g.x), Math.round(g.y), Math.round(g.r), Math.round((g.remain || 0) * 10)]; }),
       fx: s.fx.map(function (fx) {
         var o = {};
         Object.keys(fx).forEach(function (k) {
@@ -3033,18 +3132,21 @@
           })()),
           basicAtkBonus: a[34] || 0,
           maxedMoney: Math.max(0, Math.floor(+a[35] || 0)),
-          galeHitCount: Math.max(0, Math.min(4, Math.floor(+a[36] || 0))), galeStillActive: !!a[37] };
+          galeHitCount: Math.max(0, Math.min(4, Math.floor(+a[36] || 0))), galeStillActive: !!a[37],
+          resonanceLv: a[38] || 0, voidLv: a[39] || 0, gravityLv: a[40] || 0, bounceLv: a[41] || 0 };
       }),
       enemies: (c.en || []).map(function (a) {
         return { id: a[0], type: ENEMY_ORDER[a[1]] || "slime", x: a[2], y: a[3], r: a[4],
           hp: a[5], maxHp: a[6], flash: a[7], slowed: a[8], seed: a[9],
-          burn: !!a[10], poisoned: !!a[11], frozen: !!a[12] };
+          burn: !!a[10], poisoned: !!a[11], frozen: !!a[12],
+          voidStacks: Math.max(0, Math.min(5, Math.floor(+a[13] || 0))) };
       }),
       bullets: (c.bu || []).map(function (a) {
-        return { id: a[0], owner: a[1], x: a[2], y: a[3], vx: a[4], vy: a[5], r: a[6], galeExtra: a[7] >= 1, galeGuarantee: a[7] >= 2 };
+        return { id: a[0], owner: a[1], x: a[2], y: a[3], vx: a[4], vy: a[5], r: a[6], galeExtra: a[7] >= 1, galeGuarantee: a[7] >= 2, bounce: !!a[8] };
       }),
       orbs: (c.or || []).map(function (a) { return { id: a[0], owner: a[1], x: a[2], y: a[3] }; }),
       zones: (c.zo || []).map(function (a) { return { id: a[0], x: a[1], y: a[2], r: a[3] }; }),
+      gravityFields: (c.gf || []).map(function (a) { return { id: a[0], x: a[1], y: a[2], r: a[3], remain: Math.max(0, (+a[4] || 0) / 10) }; }),
       fx: c.fx || []
     };
   }
@@ -3415,7 +3517,8 @@
       poisonStacks: 0, poisonMax: 0, poisonUntil: 0, poisonPct: 0, poisonCap: 0,
       poisonOwner: 0, poisonAcc: 0, poisonBurstCdUntil: 0,
       seed: Math.random() * 100, knock: 0, stunUntil: 0, earthKbUntil: 0, dead: false,
-      frozenUntil: 0, vulnUntil: 0, burnAge: 0, lastAtkOwner: 0, atkCombo: 0
+      frozenUntil: 0, vulnUntil: 0, burnAge: 0, lastAtkOwner: 0, atkCombo: 0,
+      voidStacks: 0, voidUntil: 0, voidPer: 0, voidBurstUsed: false, gravityDmgUntil: 0
     });
   }
   function chooseType() {
@@ -3751,6 +3854,133 @@
     });
     pushFx({ k: "ring", x: e.x, y: e.y, maxR: 72, color: "#a3e635" });
   }
+  /* 共鳴：命中額外造成防線最大生命比例傷害（不設上限，生命流核心）。
+     局外 Lv.4 滿血時共鳴傷害 +50%（只放大最大生命比例部分）；
+     Lv.8 再加護盾值 3%（護盾無上限，共鳴跟著成長）；
+     Lv.12 擊殺加防線上限在 killEnemy 處理。額外傷害併入直接命中傷害，
+     與普攻合併顯示、照常暴擊（自然被暴擊 Lv.12 全傷害暴擊涵蓋）。 */
+  function resonanceExtraDmg(owner) {
+    if (!S || !owner || !(owner.resonanceLv > 0)) return 0;
+    var extra = S.fenceMax * resonancePct(owner.resonanceLv) * metaFactor(owner, "resonance");
+    if (hasMeta(owner, "resonance", 4) && S.fenceHp >= S.fenceMax) extra *= 1.5;
+    if (hasMeta(owner, "resonance", 8)) extra += (S.fenceShield || 0) * 0.03;
+    return extra;
+  }
+  /* 虛空：命中疊印記（最多 5 層、4 秒刷新），每層使怪物受到全隊傷害提高；
+     多人裝備虛空共用同一組層數，每層效果取較強者（最高局內等級×局外加成）。
+     印記在直接命中傷害之後才疊上：這一發不吃自己新疊的層，之後全隊傷害都吃。
+     局外 Lv.4 疊滿瞬間最大生命 5%（每隻至多一次，精確值不吃印記增傷與隨機浮動）；
+     Lv.8/Lv.12 斬殺以命中造成傷害後（含共鳴與疊滿爆發）的生命比例判定，
+     走 killEnemy 正常擊殺流程，獎勵/經驗/聖光/共鳴 Lv.12 歸屬斬殺者。 */
+  function applyVoidMark(e, owner) {
+    if (!e || e.dead || !owner || !(owner.voidLv > 0)) return 0;
+    if (!(S.time < e.voidUntil) || !(e.voidStacks > 0)) { e.voidStacks = 0; e.voidPer = 0; }
+    var before = e.voidStacks;
+    e.voidStacks = Math.min(5, e.voidStacks + 1);
+    e.voidPer = Math.max(e.voidPer || 0, voidPerStack(owner.voidLv) * metaFactor(owner, "void"));
+    e.voidUntil = S.time + 4;
+    pushFx({ k: "burst", x: e.x, y: e.y - e.r * 0.6, color: "#818cf8", n: 4 });
+    if (before < 5 && e.voidStacks >= 5 && !e.voidBurstUsed) {
+      var burstOwner = hasMeta(owner, "void", 4) ? owner
+        : S.players.filter(function (pl) { return pl.voidLv > 0 && hasMeta(pl, "void", 4); })[0];
+      if (burstOwner) {
+        e.voidBurstUsed = true;
+        pushFx({ k: "ring", x: e.x, y: e.y, maxR: 58, color: "#818cf8" });
+        pushFx({ k: "floater", x: e.x, y: e.y - e.r - 18, text: "虛空爆發！", color: "#a5b4fc", size: 15 });
+        damageEnemy(e, e.maxHp * 0.05, burstOwner,
+          { noCrit: true, neverCrit: true, exact: true, noKnock: true, source: "voidBurst" });
+      }
+    }
+    return e.voidStacks;
+  }
+  function voidExecThreshold(owner, e) {
+    if (!owner || !(owner.voidLv > 0) || !e) return 0;
+    var lv = Math.min(5, owner.voidLv);
+    if (e.type === "boss") return hasMeta(owner, "void", 12) ? VOID_EXEC_BOSS[lv] : 0;
+    return hasMeta(owner, "void", 8) ? VOID_EXEC_SMALL[lv] : 0;
+  }
+  function tryVoidExecute(e, owner) {
+    if (!e || e.dead || !owner) return false;
+    var th = voidExecThreshold(owner, e);
+    if (!(th > 0) || e.hp / e.maxHp >= th) return false;
+    pushFx({ k: "ring", x: e.x, y: e.y, maxR: e.type === "boss" ? 120 : 64, color: "#6366f1" });
+    pushFx({ k: "burst", x: e.x, y: e.y, color: "#a5b4fc", n: e.type === "boss" ? 34 : 16 });
+    pushFx({ k: "floater", x: e.x, y: e.y - e.r - 20, text: "虛空斬殺！", color: "#c7d2fe", size: 17 });
+    killEnemy(e, owner, { source: "voidExecute" });
+    return true;
+  }
+  /* 重力：命中機率在命中點召喚重力場，持續連續拉怪（每幀往中心移動，
+     越接近中心拉力越弱不抖動；怪物自身前進照常疊加；Boss 拉速大幅減弱）。
+     全場共用至多 3 個場（任一已選重力的玩家局外 Lv.8 起全場上限 4 個），
+     滿了觸發也不召喚、不取代舊場，要等最早的場消失才能召喚下一個。
+     局外 Lv.4 場內每 0.5 秒攻擊力 15%（重疊場不疊加，歸屬召喚者）；
+     Lv.8 召喚者自己的場持續 +1 秒；Lv.12 消失坍縮最大生命 3%＋攻擊力 200%。 */
+  function gravityCap() {
+    return S && S.players.some(function (pl) { return pl.gravityLv > 0 && hasMeta(pl, "gravity", 8); }) ? 4 : 3;
+  }
+  function trySummonGravity(owner, x, y, roll) {
+    if (!S || !owner || !(owner.gravityLv > 0)) return null;
+    if ((typeof roll === "number" ? roll : Math.random()) >= gravityChance(owner)) return null;
+    if (!Array.isArray(S.gravityFields)) S.gravityFields = [];
+    if (S.gravityFields.length >= gravityCap()) return null; // 滿了不召喚、不取代舊場
+    var lv = Math.min(5, owner.gravityLv);
+    var field = {
+      id: S.nextId++, x: clamp(x, LANE_L + 20, LANE_R - 20), y: clamp(y, 30, FENCE_Y - 10),
+      r: GRAVITY_RADIUS[lv], lv: lv, pull: GRAVITY_PULL[lv], owner: owner.id,
+      until: S.time + 2.5 + (hasMeta(owner, "gravity", 8) ? 1 : 0),
+      nextTick: S.time + 0.5,
+      meta4: hasMeta(owner, "gravity", 4), meta12: hasMeta(owner, "gravity", 12)
+    };
+    S.gravityFields.push(field);
+    pushFx({ k: "ring", x: field.x, y: field.y, maxR: Math.round(field.r), color: "#fbbf24" });
+    pushFx({ k: "burst", x: field.x, y: field.y, color: "#fde68a", n: 10 });
+    return field;
+  }
+  function updateGravityFields(dt) {
+    if (!S || !Array.isArray(S.gravityFields) || !S.gravityFields.length) return;
+    for (var gi = S.gravityFields.length - 1; gi >= 0; gi--) {
+      var f = S.gravityFields[gi];
+      var owner = simPlayer(f.owner);
+      if (S.time >= f.until) {
+        S.gravityFields.splice(gi, 1);
+        if (f.meta12 && owner) {
+          pushFx({ k: "ring", x: f.x, y: f.y, maxR: Math.round(f.r), color: "#f59e0b" });
+          pushFx({ k: "burst", x: f.x, y: f.y, color: "#fbbf24", n: 22 });
+          pushFx({ k: "floater", x: f.x, y: f.y - f.r * 0.5, text: "重力坍縮！", color: "#fde68a", size: 16 });
+          S.enemies.slice().forEach(function (e) {
+            if (e.dead || dist2(f.x, f.y, e.x, e.y) > Math.pow(f.r + e.r * 0.6, 2)) return;
+            damageEnemy(e, e.maxHp * 0.03 + owner.atk * 2.0, owner,
+              { noCrit: true, noKnock: true, source: "gravityCollapse" });
+          });
+        }
+        continue;
+      }
+      // 連續拉怪：往中心移動，近中心拉力趨弱；Boss 大幅減弱
+      S.enemies.forEach(function (e) {
+        if (e.dead) return;
+        var dx = f.x - e.x, dy = f.y - e.y;
+        var d = Math.sqrt(dx * dx + dy * dy);
+        if (d < 1 || d > f.r + e.r * 0.6) return;
+        var speed = f.pull * Math.min(1, d / f.r) * (e.type === "boss" ? 0.18 : 1);
+        var step = Math.min(d, speed * dt);
+        e.x += dx / d * step;
+        e.y += dy / d * step;
+        e.x = clamp(e.x, LANE_L + e.r * 0.7, LANE_R - e.r * 0.7);
+        e.y = Math.min(e.y, FENCE_Y - e.r); // 不把怪物拉進防線裡面
+      });
+      // 局外 Lv.4：每 0.5 秒場內傷害（重疊場靠怪物身上的冷卻不疊加）
+      if (f.meta4 && owner && S.time >= f.nextTick) {
+        while (f.nextTick <= S.time) f.nextTick += 0.5;
+        S.enemies.slice().forEach(function (e) {
+          if (e.dead || S.time < (e.gravityDmgUntil || 0)) return;
+          if (dist2(f.x, f.y, e.x, e.y) > Math.pow(f.r + e.r * 0.6, 2)) return;
+          e.gravityDmgUntil = S.time + 0.5;
+          damageEnemy(e, owner.atk * 0.15, owner,
+            { noCrit: true, noKnock: true, quiet: true, source: "gravityTick" });
+        });
+      }
+    }
+  }
   function critDamageMul(owner) {
     if (!owner || !owner.skillCounts || !(owner.skillCounts.crit > 0)) return 2;
     var lv = metaLvOf(owner, "crit");
@@ -3762,6 +3992,10 @@
     var dmgIn = rawDmg;
     if (!opts.exact && owner && hasMeta(owner, "frost", 4) && S.time < e.slowUntil) dmgIn *= 1.12;
     if (!opts.exact && S.time < (e.vulnUntil || 0)) dmgIn *= 1.10;
+    // 虛空印記：全隊傷害提高（精確公式傷害如反傷/疊滿爆發不吃，維持公式值）
+    if (!opts.exact && e.voidStacks > 0 && S.time < (e.voidUntil || 0)) {
+      dmgIn *= 1 + e.voidStacks * (e.voidPer || 0);
+    }
     // 暴擊適用範圍：普攻本來就能暴擊；其餘傷害（爆炸/閃電鏈/潮汐/震波/燃燒/毒傷/
     // 毒爆/爆燃等 noCrit 來源）在致命瞄準局外 Lv.12 後，自己的所有傷害都能暴擊，
     // 只看傷害歸屬者自己的局外等級，隊友的傷害不受影響。
@@ -3783,6 +4017,12 @@
     e.dead = true; S.kills++;
     if (owner) owner.kills++;
     if (owner && hasMeta(owner, "rate", 8)) owner.killHasteUntil = S.time + 1.5;
+    // 共鳴局外 Lv.12：擊殺使防線最大生命 +1（Boss +10），只加上限不回當前生命，本局永久累計
+    if (owner && owner.resonanceLv > 0 && hasMeta(owner, "resonance", 12) && S.phase === "playing") {
+      S.fenceMax += e.type === "boss" ? 10 : 1;
+      if (e.type === "boss") pushFx({ k: "floater", x: clamp(e.x, 80, W - 80), y: FENCE_Y - 44,
+        text: "共鳴：防線上限 +10", color: "#f9a8d4", size: 15 });
+    }
     if (owner && owner.holyLv > 0 && S.fenceHp > 0 && S.phase === "playing") {
       var holyAmount = holyHealAmt(owner.holyLv, owner);
       if (e.type === "boss" && hasMeta(owner, "holy", 4)) holyAmount *= 10;
@@ -4007,15 +4247,31 @@
     var count = projectileCount(p);
     var heavy = !freeShot && hasMeta(p, "atk", 4) && p.shotCount % 5 === 0;
     var muzzleY = TURRET_ROWS[p.id - 1] - 58;
+    // 彈跳彈：只有靠牆側最外側一發斜射（局外 Lv.8 左右最外側各一發；
+    // 只有一發子彈時該發即彈跳彈，往離砲台較近的牆斜射約 35 度），其餘平行彈直射。
+    // 免費追加的一輪射擊同樣適用（視為新的一輪）；疾風額外彈不適用（見 galeExtraShot）。
+    var bounceDir = {}; // bullet index -> -1 左 / +1 右
+    if (p.bounceLv > 0) {
+      if (count === 1) bounceDir[0] = p.x <= W / 2 ? -1 : 1;
+      else if (hasMeta(p, "bounce", 8)) { bounceDir[0] = -1; bounceDir[count - 1] = 1; }
+      else if (p.x <= W / 2) bounceDir[0] = -1;
+      else bounceDir[count - 1] = 1;
+    }
+    var bounceAngle = 35 * Math.PI / 180;
     for (var i = 0; i < count; i++) {
       var offsetX = (i - (count - 1) / 2) * 15;
+      var isBounce = bounceDir[i] !== undefined;
+      var spd = bulletSpeed(p);
       S.bullets.push({
         id: S.nextId++, owner: p.id,
         x: p.x + offsetX, y: muzzleY,
-        vx: 0, vy: -bulletSpeed(p),
+        vx: isBounce ? bounceDir[i] * Math.sin(bounceAngle) * spd : 0,
+        vy: isBounce ? -Math.cos(bounceAngle) * spd : -spd,
         r: heavy ? 7.5 : p.boomLv > 0 ? 6.5 : p.earthLv > 0 ? 6 : 5,
         pierce: pierceCount(p), hitIds: {}, hitIndex: 0, pierceBoost: 0,
-        dmgMul: heavy ? 1.5 : 1, edge: count > 1 && (i === 0 || i === count - 1),
+        dmgMul: (heavy ? 1.5 : 1) * (isBounce ? metaFactor(p, "bounce") : 1),
+        edge: count > 1 && (i === 0 || i === count - 1),
+        bounce: isBounce, bouncesLeft: isBounce ? bounceCountFor(p) : 0,
         life: 1.4
       });
     }
@@ -4133,6 +4389,9 @@
       }
     }
 
+    // 重力場：連續拉怪＋局外 Lv.4 場內傷害＋Lv.12 消失坍縮（怪物前進在怪物段照常疊加）
+    updateGravityFields(dt);
+
     // 緊急修復（冷卻型被動）：選到當下先無視冷卻立刻修復一次（見 apply），
     // 之後每位選了的玩家各自冷卻 20 秒獨立計時，冷卻完成自動觸發；
     // 有局外 Lv.12 者滿血也繼續疊護盾（無上限）；
@@ -4172,6 +4431,11 @@
       var b = S.bullets[bi];
       var owner = simPlayer(b.owner);
       b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
+      // 彈跳彈撞左右牆反彈（不消耗彈射次數）
+      if (b.bounce) {
+        if (b.x < LANE_L + b.r) { b.x = LANE_L + b.r; b.vx = Math.abs(b.vx); }
+        else if (b.x > LANE_R - b.r) { b.x = LANE_R - b.r; b.vx = -Math.abs(b.vx); }
+      }
       var remove = b.life <= 0 || b.y < -30 || b.x < -30 || b.x > W + 30 || !owner;
       if (!remove) {
         for (var ei = 0; ei < S.enemies.length; ei++) {
@@ -4226,7 +4490,16 @@
               else { e.lastAtkOwner = owner.id; e.atkCombo = 0; }
               directDmg *= 1 + e.atkCombo * 0.04;
             }
+            directDmg += resonanceExtraDmg(owner); // 共鳴額外傷害併入直接命中（合併顯示、照常暴擊）
             var hitRes = damageEnemy(e, directDmg, owner, { direct: true, source: "bullet" });
+            // 虛空：命中後疊印記（疊滿爆發在內），再以傷害後生命比例判定斬殺
+            if (!e.dead && owner.voidLv > 0) {
+              applyVoidMark(e, owner);
+              if (!e.dead && tryVoidExecute(e, owner)) hitRes.killed = true;
+              else if (e.dead) hitRes.killed = true;
+            }
+            // 重力：命中機率在命中點召喚重力場（擊殺該怪也照常召喚，全場上限見 trySummonGravity）
+            if (owner.gravityLv > 0) trySummonGravity(owner, e.x, e.y);
             pushFx({ k: "hit", owner: b.owner, crit: hitRes.crit ? 1 : 0, kill: hitRes.killed ? 1 : 0, dmg: Math.round(hitRes.dmg) });
             if (hitRes.crit && hasMeta(owner, "atk", 8)) {
               pushFx({ k: "ring", x: e.x, y: e.y, maxR: 54, color: "#ff9d5c" });
@@ -4252,8 +4525,17 @@
             if (owner.chainLv > 0) chainLightning(e, owner.atk, owner); // 閃電鏈必發：每次命中必定跳擊
             if (!b.galeExtra) galeOnDirectHit(owner, b.x); // 多重/穿透每次直接命中都計數；額外彈不計數
             if (b.pierce > 0) {
+              // 穿透優先：先消耗穿透直穿（彈跳彈也一樣），穿透用完下一次命中才彈射
               b.pierce--;
               if (hasMeta(owner, "pierce", 4)) b.pierceBoost = Math.min(0.40, (b.pierceBoost || 0) + 0.08);
+            } else if (b.bounce && b.bouncesLeft > 0) {
+              // 命中怪物左右反向、繼續往上鋸齒彈射；彈射後穿透次數重置。
+              // 每次彈射後傷害剩 85%（局外 Lv.4 改為 +15%）。同一隻怪物不重複命中。
+              b.bouncesLeft--;
+              b.vx = b.vx === 0 ? (b.x <= W / 2 ? -1 : 1) * Math.abs(b.vy) * Math.tan(35 * Math.PI / 180) : -b.vx;
+              b.dmgMul = (b.dmgMul || 1) * (hasMeta(owner, "bounce", 4) ? 1.15 : 0.85);
+              b.pierce = pierceCount(owner);
+              pushFx({ k: "burst", x: b.x, y: b.y, color: "#34d399", n: 6 });
             } else remove = true;
             break;
           }
@@ -4373,6 +4655,8 @@
           boomLv: p.boomLv, frostLv: p.frostLv, chainLv: p.chainLv,
           flameLv: p.flameLv, poisonLv: p.poisonLv, galeLv: p.galeLv,
           earthLv: p.earthLv, tideLv: p.tideLv, holyLv: p.holyLv,
+          resonanceLv: p.resonanceLv || 0, voidLv: p.voidLv || 0,
+          gravityLv: p.gravityLv || 0, bounceLv: p.bounceLv || 0,
           equip: sanitizeEquip(p.equip),
           crit: Math.round(p.crit * 100) / 100, kills: p.kills,
           xpMul: Math.round(p.xpMul * 100) / 100,
@@ -4390,16 +4674,21 @@
                  flash: e.flash > 0 ? 1 : 0, slowed: S.time < e.slowUntil ? 1 : 0, seed: Math.round(e.seed),
                  burn: S.time < e.burnUntil ? 1 : 0,
                  poisoned: e.poisonStacks > 0 && S.time < e.poisonUntil ? 1 : 0,
-                 frozen: S.time < (e.frozenUntil || 0) ? 1 : 0 };
+                 frozen: S.time < (e.frozenUntil || 0) ? 1 : 0,
+                 voidStacks: e.voidStacks > 0 && S.time < (e.voidUntil || 0) ? e.voidStacks : 0 };
       }),
       bullets: S.bullets.map(function (b) {
-        return { id: b.id, owner: b.owner, x: Math.round(b.x), y: Math.round(b.y), vx: Math.round(b.vx), vy: Math.round(b.vy), r: b.r, galeExtra: !!b.galeExtra, galeGuarantee: !!b.galeGuarantee };
+        return { id: b.id, owner: b.owner, x: Math.round(b.x), y: Math.round(b.y), vx: Math.round(b.vx), vy: Math.round(b.vy), r: b.r, galeExtra: !!b.galeExtra, galeGuarantee: !!b.galeGuarantee, bounce: !!b.bounce };
       }),
       orbs: S.orbs.map(function (o) {
         return { id: o.id, owner: o.owner, x: Math.round(o.x), y: Math.round(o.y) };
       }),
       zones: (S.zones || []).map(function (z) {
         return { id: z.id, x: Math.round(z.x), y: Math.round(z.y), r: Math.round(z.r) };
+      }),
+      gravityFields: (S.gravityFields || []).map(function (g) {
+        return { id: g.id, x: Math.round(g.x), y: Math.round(g.y), r: Math.round(g.r),
+                 remain: Math.max(0, Math.round((g.until - S.time) * 10) / 10), lv: g.lv, owner: g.owner };
       }),
       fx: fx
     };
@@ -4538,6 +4827,26 @@
         (hasMeta(me, "holy", 4) ? "局外 Lv.4：殺 Boss 回血 10 倍。" : "") +
         (hasMeta(me, "holy", 8) ? "局外 Lv.8：回血溢出轉護盾，護盾無上限。" : "") +
         (hasMeta(me, "holy", 12) ? "局外 Lv.12：防線低於 35% 回血翻倍。" : "");
+      case "resonance": return "共鳴 Lv." + me.resonanceLv + "：命中額外造成防線最大生命 " +
+        metaPctText(resonancePct(me.resonanceLv) * metaFactor(me, "resonance") * 100) + "% 傷害，不設上限" +
+        (snap ? "（目前上限 " + snap.fenceMax + "，約 +" + Math.round(snap.fenceMax * resonancePct(me.resonanceLv) * metaFactor(me, "resonance")) + "）" : "") + "。" +
+        (hasMeta(me, "resonance", 4) ? "局外 Lv.4：滿血時共鳴傷害 +50%。" : "") +
+        (hasMeta(me, "resonance", 8) ? "局外 Lv.8：再加護盾值的 3%。" : "") +
+        (hasMeta(me, "resonance", 12) ? "局外 Lv.12：你擊殺使防線上限 +1（Boss +10）。" : "");
+      case "void": return "虛空 Lv." + me.voidLv + "：命中疊印記（最多 5 層、4 秒刷新），每層使怪物受到全隊傷害 +" +
+        metaPctText(voidPerStack(me.voidLv) * metaFactor(me, "void") * 100) + "%（滿層 +" +
+        metaPctText(voidPerStack(me.voidLv) * metaFactor(me, "void") * 500) + "%）。" +
+        (hasMeta(me, "void", 4) ? "局外 Lv.4：疊滿瞬間最大生命 5% 傷害（每隻一次）。" : "") +
+        (hasMeta(me, "void", 8) ? "局外 Lv.8：命中時小怪低於 " + Math.round(VOID_EXEC_SMALL[me.voidLv] * 100) + "% 直接斬殺。" : "") +
+        (hasMeta(me, "void", 12) ? "局外 Lv.12：Boss 低於 " + Math.round(VOID_EXEC_BOSS[me.voidLv] * 100) + "% 也斬殺。" : "");
+      case "gravity": return "重力 Lv." + me.gravityLv + "：命中 " + metaPctText(gravityChance(me) * 100) +
+        "% 機率召喚重力場 " + (hasMeta(me, "gravity", 8) ? "3.5" : "2.5") + " 秒，半徑約 " + GRAVITY_RADIUS[me.gravityLv] +
+        "，連續拉怪（全場至多 " + (hasMeta(me, "gravity", 8) ? 4 : 3) + " 個，滿了不召喚）。" +
+        (hasMeta(me, "gravity", 4) ? "局外 Lv.4：場內每 0.5 秒攻擊力 15% 傷害。" : "") +
+        (hasMeta(me, "gravity", 12) ? "局外 Lv.12：消失坍縮最大生命 3%＋攻擊力 200%。" : "");
+      case "bounce": return "彈跳 Lv." + me.bounceLv + "：" + (hasMeta(me, "bounce", 8) ? "左右最外側各一發" : "靠牆側最外側一發") +
+        "斜射彈跳彈，命中怪物彈射 " + bounceCountFor(me) + " 次，每次彈射後傷害" +
+        (hasMeta(me, "bounce", 4) ? " +15%" : "剩 85%") + "；撞牆反彈不耗次數，穿透優先、彈射後穿透重置。";
       case "crit": return "目前暴擊率 " + Math.round(me.crit * 100) + "%" + (hasMeta(me, "crit", 8) ? "（含局外 Lv.8 初始 +15%）" : "") + "，暴擊造成 " + critDamageMul(me).toFixed(2).replace(/0$/, "") + " 倍傷害並有專屬音效。" + (hasMeta(me, "crit", 12) ? "局外 Lv.12：你造成的所有傷害都能暴擊（普攻、爆炸、閃電鏈、潮汐、大地震波、燃燒、毒傷、毒爆、爆燃等；只適用自己的傷害，不含隊友）。" : "");
       case "repair": {
         var rLv = me.repairLv || count, rCd = me.repairCd || 0;
@@ -4577,7 +4886,7 @@
     var flashing = skillFlashId && performance.now() < skillFlashUntil ? skillFlashId : "";
     var sig = ids.map(function (id) { return id + "x" + counts[id]; }).join("|") +
       "#" + skillDetailId + "#" + flashing +
-      (me ? "#" + Math.round(me.atk) + "," + me.fireRate + "," + me.projectiles + "," + me.pierce + "," + me.boomLv + "," + me.frostLv + "," + me.chainLv + "," + (me.flameLv || 0) + "," + (me.poisonLv || 0) + "," + (me.galeLv || 0) + "," + (me.earthLv || 0) + "," + (me.tideLv || 0) + "," + (me.holyLv || 0) + "," + me.crit + "," + (snap ? snap.fenceMax : 0) +
+      (me ? "#" + Math.round(me.atk) + "," + me.fireRate + "," + me.projectiles + "," + me.pierce + "," + me.boomLv + "," + me.frostLv + "," + me.chainLv + "," + (me.flameLv || 0) + "," + (me.poisonLv || 0) + "," + (me.galeLv || 0) + "," + (me.earthLv || 0) + "," + (me.tideLv || 0) + "," + (me.holyLv || 0) + "," + (me.resonanceLv || 0) + "," + (me.voidLv || 0) + "," + (me.gravityLv || 0) + "," + (me.bounceLv || 0) + "," + me.crit + "," + (snap ? snap.fenceMax : 0) +
         "," + (me.repairLv || 0) + "," + Math.ceil(me.repairCd || 0) + "," + (me.xpMul || 1) + ",sp" + gameSpeed +
         ",al" + (snap ? (snap.armorLives || 0) : 0) + ",iv" + (snap ? Math.ceil(snap.fenceInvuln || 0) : 0) + ",g" + Math.max(0, Math.min(4, Math.floor(+(me.galeHitCount || 0)))) : "");
     if (hudCache.skills === sig) return;
@@ -5509,6 +5818,26 @@
         }
         ctx.restore();
       });
+      // 重力場（半透明漩渦，在怪物下方；血條與數字永遠最上層，不遮擋）
+      (snap.gravityFields || []).forEach(function (g) {
+        var fade = clamp((g.remain || 0) / 0.4, 0.25, 1);
+        ctx.save();
+        ctx.globalAlpha = fade;
+        ctx.fillStyle = "rgba(251,191,36,.13)";
+        circle(g.x, g.y, g.r, null); ctx.fill();
+        ctx.strokeStyle = "rgba(251,191,36,.75)"; ctx.lineWidth = 2.5;
+        circle(g.x, g.y, g.r, null); ctx.stroke();
+        ctx.strokeStyle = "rgba(253,230,138,.8)"; ctx.lineWidth = 2.2; ctx.lineCap = "round";
+        for (var ai = 0; ai < 3; ai++) {
+          var a0 = now * 2.6 + ai * Math.PI * 2 / 3 + g.id;
+          ctx.beginPath(); ctx.arc(g.x, g.y, g.r * 0.62, a0, a0 + 1.5); ctx.stroke();
+          var a1 = -now * 3.4 + ai * Math.PI * 2 / 3 + g.id;
+          ctx.beginPath(); ctx.arc(g.x, g.y, g.r * 0.34, a1, a1 + 1.7); ctx.stroke();
+        }
+        circle(g.x, g.y, 5, "rgba(245,158,11,.9)");
+        circle(g.x, g.y, 2.4, "#fff7d6");
+        ctx.restore();
+      });
       // 怪物（由上而下畫，靠近防線的在上層）
       var enemies = snap.enemies.slice().sort(function (a, b) { return a.y - b.y; });
       enemies.forEach(function (e) {
@@ -5530,8 +5859,9 @@
           pos = { x: b.x + b.vx * age, y: b.y + b.vy * age };
         }
         var ec = elemColors[b.owner] || [];
-        var c = b.galeGuarantee ? "#2dd4bf" : ec.length ? ec[Math.abs(b.id) % ec.length] : (COLORS[b.owner - 1] || "#ffd94d");
+        var c = b.galeGuarantee ? "#2dd4bf" : b.bounce ? "#34d399" : ec.length ? ec[Math.abs(b.id) % ec.length] : (COLORS[b.owner - 1] || "#ffd94d");
         if (b.galeGuarantee) circle(pos.x, pos.y, b.r * 1.35, "rgba(45,212,191,.28)"); // 保底彈青色風痕
+        if (b.bounce) circle(pos.x, pos.y, b.r * 1.3, "rgba(52,211,153,.25)"); // 彈跳彈翡翠光暈
         ctx.strokeStyle = c; ctx.lineWidth = b.r * (b.galeGuarantee ? 1.35 : 1.15); ctx.lineCap = "round";
         ctx.beginPath();
         ctx.moveTo(pos.x - b.vx * (b.galeGuarantee ? 0.05 : 0.022), pos.y - b.vy * (b.galeGuarantee ? 0.05 : 0.022));
@@ -5621,7 +5951,21 @@
     });
     ctx.globalAlpha = 1;
     // 怪物血條在所有特效之上，任何特效不遮血條
-    hpBars.forEach(function (h) { drawEnemyHpBar(h.e, h.x, h.y, now); });
+    hpBars.forEach(function (h) {
+      drawEnemyHpBar(h.e, h.x, h.y, now);
+      // 虛空印記層數徽章：血條右側小圓，不遮血條與數字
+      if (h.e.voidStacks > 0) {
+        var yy2 = h.y + Math.sin(now * 6 + h.e.seed) * 2.2;
+        var bw2 = Math.max(38, h.e.r * 1.9);
+        var bx2 = h.x + bw2 / 2 + 11, by2 = yy2 - h.e.r - (h.e.type === "boss" ? 24 : 11);
+        circle(bx2, by2, 9, h.e.voidStacks >= 5 ? "#6366f1" : "rgba(49,46,129,.88)");
+        ctx.strokeStyle = "#c7d2fe"; ctx.lineWidth = 1.6;
+        circle(bx2, by2, 9, null); ctx.stroke();
+        ctx.fillStyle = "#fff"; ctx.font = "900 11px 'Noto Sans TC', sans-serif";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(String(h.e.voidStacks), bx2, by2 + 0.5);
+      }
+    });
     // 傷害數字最上層，細描邊
     floaters.forEach(function (f) {
       ctx.globalAlpha = clamp(f.life / 0.85, 0, 1);
@@ -5805,9 +6149,10 @@
           fenceInvuln: snap.fenceInvuln || 0, armorSaveUsed: !!snap.armorSaveUsed,
           fenceSaveText: el.fenceSave ? el.fenceSave.textContent : "",
           zones: (snap.zones || []).length,
+          gravityFields: (snap.gravityFields || []).map(function (g) { return { id: g.id, x: g.x, y: g.y, r: g.r, remain: g.remain }; }),
           enemies: snap.enemies.length,
-          enemiesList: snap.enemies.map(function (e) { return { id: e.id, type: e.type, x: e.x, y: e.y, hp: e.hp, burn: !!e.burn, poisoned: !!e.poisoned, slowed: !!e.slowed }; }),
-          bullets: snap.bullets.map(function (b) { return { owner: b.owner, x: b.x, y: b.y, vx: b.vx, vy: b.vy, galeExtra: !!b.galeExtra, galeGuarantee: !!b.galeGuarantee }; }),
+          enemiesList: snap.enemies.map(function (e) { return { id: e.id, type: e.type, x: e.x, y: e.y, hp: e.hp, maxHp: e.maxHp, burn: !!e.burn, poisoned: !!e.poisoned, slowed: !!e.slowed, voidStacks: e.voidStacks || 0 }; }),
+          bullets: snap.bullets.map(function (b) { return { owner: b.owner, x: b.x, y: b.y, vx: b.vx, vy: b.vy, galeExtra: !!b.galeExtra, galeGuarantee: !!b.galeGuarantee, bounce: !!b.bounce }; }),
           players: snap.players.map(function (p) {
             return { id: p.id, name: p.name, x: p.x, level: p.level, choosing: p.choosing, online: p.online, choices: p.choices, skillCounts: p.skillCounts,
               pending: p.pending, maxedMoney: p.maxedMoney || 0,
@@ -5816,7 +6161,7 @@
               galeHitCount: p.galeHitCount || 0, galeStillActive: !!p.galeStillActive,
               meta: sanitizeMeta(p.meta), basicAtkBonus: p.basicAtkBonus || basicAtkBonus(p),
               equip: sanitizeEquip(p.equip),
-              elemLv: { boom: p.boomLv, frost: p.frostLv, chain: p.chainLv, flame: p.flameLv || 0, poison: p.poisonLv || 0, gale: p.galeLv || 0, earth: p.earthLv || 0, tide: p.tideLv || 0, holy: p.holyLv || 0 } };
+              elemLv: { boom: p.boomLv, frost: p.frostLv, chain: p.chainLv, flame: p.flameLv || 0, poison: p.poisonLv || 0, gale: p.galeLv || 0, earth: p.earthLv || 0, tide: p.tideLv || 0, holy: p.holyLv || 0, resonance: p.resonanceLv || 0, void: p.voidLv || 0, gravity: p.gravityLv || 0, bounce: p.bounceLv || 0 } };
           })
         } : null,
         audio: { muted: muted, ctx: audioCtx ? audioCtx.state : "none", hitSndCount: hitSndCount },
@@ -5963,11 +6308,15 @@
       var decoded = decodeSnap(encodeSnap(snap));
       return {
         runId: decoded.runId, fenceShield: decoded.fenceShield, zones: decoded.zones.length,
+        gravityFields: (decoded.gravityFields || []).length,
+        enemies: decoded.enemies.map(function (e) { return { id: e.id, voidStacks: e.voidStacks || 0 }; }),
+        bullets: decoded.bullets.map(function (b) { return { bounce: !!b.bounce }; }),
         armorLives: decoded.armorLives, armorLivesMax: decoded.armorLivesMax,
         fenceInvuln: decoded.fenceInvuln, armorSaveUsed: decoded.armorSaveUsed,
         difficulty: decoded.difficulty, endless: decoded.endless, speed: decoded.speed,
         players: decoded.players.map(function (p) {
-          return { id: p.id, meta: p.meta, basicAtkBonus: p.basicAtkBonus, equip: p.equip, galeHitCount: p.galeHitCount || 0, galeStillActive: !!p.galeStillActive };
+          return { id: p.id, meta: p.meta, basicAtkBonus: p.basicAtkBonus, equip: p.equip, galeHitCount: p.galeHitCount || 0, galeStillActive: !!p.galeStillActive,
+            elemLv: { resonance: p.resonanceLv || 0, void: p.voidLv || 0, gravity: p.gravityLv || 0, bounce: p.bounceLv || 0 } };
         })
       };
     },
@@ -6008,11 +6357,23 @@
             knock: Math.round(e.knock || 0), earthKbUntil: e.earthKbUntil || 0,
             burnStacks: e.burnStacks || 0, burnMax: e.burnMax || 0, burnOwner: e.burnOwner || 0,
             poisonStacks: e.poisonStacks || 0, poisonMax: e.poisonMax || 0, poisonOwner: e.poisonOwner || 0,
-            burnAcc: Math.round((e.burnAcc || 0) * 1000) / 1000, poisonAcc: Math.round((e.poisonAcc || 0) * 1000) / 1000 };
+            burnAcc: Math.round((e.burnAcc || 0) * 1000) / 1000, poisonAcc: Math.round((e.poisonAcc || 0) * 1000) / 1000,
+            voidStacks: e.voidStacks || 0, voidPer: e.voidPer || 0, voidBurstUsed: !!e.voidBurstUsed };
         }) : [],
         players: S ? S.players.map(function (p) {
-          return { id: p.id, atk: Math.round(p.atk), crit: p.crit, flameLv: p.flameLv, poisonLv: p.poisonLv, galeLv: p.galeLv || 0, galeHitCount: p.galeHitCount || 0, galeStillTime: Math.round((p.galeStillTime || 0) * 1000) / 1000, galeStillActive: !!p.galeStillActive, galePending: (p.galePending || []).length,
+          return { id: p.id, atk: Math.round(p.atk), crit: p.crit, flameLv: p.flameLv, poisonLv: p.poisonLv, galeLv: p.galeLv || 0,
+            resonanceLv: p.resonanceLv || 0, voidLv: p.voidLv || 0, gravityLv: p.gravityLv || 0, bounceLv: p.bounceLv || 0, projectiles: p.projectiles, pierce: p.pierce, galeHitCount: p.galeHitCount || 0, galeStillTime: Math.round((p.galeStillTime || 0) * 1000) / 1000, galeStillActive: !!p.galeStillActive, galePending: (p.galePending || []).length,
             meta: sanitizeMeta(p.meta), skillCounts: p.skillCounts };
+        }) : [],
+        gravityFields: S ? (S.gravityFields || []).map(function (g) {
+          return { id: g.id, x: Math.round(g.x), y: Math.round(g.y), r: g.r, owner: g.owner,
+            remain: Math.round((g.until - S.time) * 100) / 100, cap: gravityCap() };
+        }) : [],
+        bullets: S ? S.bullets.map(function (b) {
+          return { id: b.id, owner: b.owner, x: Math.round(b.x), y: Math.round(b.y),
+            vx: Math.round(b.vx), vy: Math.round(b.vy), pierce: b.pierce,
+            bounce: !!b.bounce, bouncesLeft: b.bouncesLeft || 0,
+            dmgMul: Math.round((b.dmgMul || 1) * 1000) / 1000, galeExtra: !!b.galeExtra };
         }) : []
       };
     },
@@ -6061,15 +6422,79 @@
       var res = damageEnemy(e, dmg, p, { noCrit: true, noKnock: true, source: source || "test" });
       return { crit: res.crit, dmg: Math.round(res.dmg), killed: res.killed, hp: Math.round(e.hp) };
     },
-    place: function (enemyId, x, y, hp) {
+    place: function (enemyId, x, y, hp, maxHp) {
       if (!S) return false;
       var e = null; S.enemies.forEach(function (v) { if (v.id === enemyId) e = v; });
       if (!e) return false;
       e.x = x; e.y = y;
-      if (typeof hp === "number") { e.hp = hp; e.maxHp = hp; }
+      if (typeof hp === "number") { e.hp = hp; e.maxHp = typeof maxHp === "number" ? maxHp : hp; }
       return true;
     },
-    clearField: function () { if (S) { S.enemies.length = 0; S.bullets.length = 0; } },
+    clearField: function () { if (S) { S.enemies.length = 0; S.bullets.length = 0; S.gravityFields = []; } },
+    resonanceCalc: function (id) {
+      var p = simPlayer(id || myId);
+      return p ? { lv: p.resonanceLv || 0, pct: resonancePct(p.resonanceLv || 0),
+        extra: Math.round(resonanceExtraDmg(p) * 100) / 100,
+        fenceMax: S ? S.fenceMax : 0, fenceHp: S ? Math.round(S.fenceHp) : 0,
+        fenceShield: S ? Math.round(S.fenceShield || 0) : 0 } : null;
+    },
+    voidMark: function (enemyId, playerId, times) {
+      if (!S) return null;
+      var e = null; S.enemies.forEach(function (x) { if (x.id === enemyId) e = x; });
+      var p = simPlayer(playerId || myId);
+      if (!e || !p) return null;
+      for (var i = 0; i < (times || 1) && !e.dead; i++) applyVoidMark(e, p);
+      return { stacks: e.voidStacks || 0, per: e.voidPer || 0, hp: Math.round(e.hp * 10) / 10,
+        maxHp: Math.round(e.maxHp), dead: !!e.dead, burstUsed: !!e.voidBurstUsed };
+    },
+    voidExecute: function (enemyId, playerId) {
+      if (!S) return null;
+      var e = null; S.enemies.forEach(function (x) { if (x.id === enemyId) e = x; });
+      var p = simPlayer(playerId || myId);
+      if (!e || !p) return null;
+      return { threshold: voidExecThreshold(p, e), executed: tryVoidExecute(e, p),
+        hp: Math.round(e.hp), maxHp: Math.round(e.maxHp), dead: !!e.dead };
+    },
+    gravityTry: function (roll, playerId, x, y) {
+      var p = simPlayer(playerId || myId);
+      if (!S || !p) return null;
+      var f = trySummonGravity(p, typeof x === "number" ? x : p.x, typeof y === "number" ? y : 300,
+        typeof roll === "number" ? roll : undefined);
+      return { summoned: !!f, chance: gravityChance(p), cap: gravityCap(),
+        fields: (S.gravityFields || []).length,
+        field: f ? { x: Math.round(f.x), y: Math.round(f.y), r: f.r, remain: Math.round((f.until - S.time) * 100) / 100 } : null };
+    },
+    gravityStep: function (dt) {
+      if (!S) return null;
+      S.time += Math.max(0, +dt || 0);
+      updateGravityFields(Math.max(0, +dt || 0));
+      return { time: Math.round(S.time * 100) / 100, fields: (S.gravityFields || []).length,
+        enemies: S.enemies.map(function (e) { return { id: e.id, x: Math.round(e.x * 10) / 10, y: Math.round(e.y * 10) / 10, hp: Math.round(e.hp * 10) / 10, dead: !!e.dead }; }) };
+    },
+    fire: function (playerId) {
+      var p = simPlayer(playerId || myId);
+      if (!S || !p) return null;
+      var before = S.bullets.length;
+      fireTurret(p);
+      return S.bullets.slice(before).map(function (b) {
+        return { x: Math.round(b.x), vx: Math.round(b.vx), vy: Math.round(b.vy),
+          bounce: !!b.bounce, bouncesLeft: b.bouncesLeft || 0, pierce: b.pierce,
+          dmgMul: Math.round((b.dmgMul || 1) * 1000) / 1000 };
+      });
+    },
+    spawnBullet: function (props, playerId) {
+      var p = simPlayer(playerId || myId);
+      if (!S || !p || !props) return null;
+      var b = { id: S.nextId++, owner: p.id,
+        x: props.x, y: props.y, vx: props.vx || 0, vy: props.vy || -680, r: 5,
+        pierce: props.pierce || 0, hitIds: {}, hitIndex: 0, pierceBoost: 0,
+        dmgMul: props.dmgMul || 1, edge: false, bounce: !!props.bounce,
+        bouncesLeft: props.bouncesLeft || 0, life: props.life || 1.4 };
+      S.bullets.push(b);
+      return b.id;
+    },
+    stepSim: function (dt) { if (S) simUpdate(Math.max(0, +dt || 0.016)); return S ? Math.round(S.time * 1000) / 1000 : null; },
+    setSpawnCd: function (sec) { if (S) S.spawnCd = Math.max(0, +sec || 0); },
     tune: function (playerId, props) {
       var p = simPlayer(playerId || myId);
       if (p && props) Object.keys(props).forEach(function (k) { p[k] = props[k]; });
