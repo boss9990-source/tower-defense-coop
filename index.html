@@ -2098,7 +2098,7 @@
           '<div class="status-line" id="saveStatus"></div>' +
         "</div>" +
         '<div class="stack"><button class="big-btn" id="btnMetaBack" type="button">返回首頁</button></div>' +
-        '<div class="version-line" style="text-align:center">v2026-12-24.8 · 新增共鳴／虛空／重力／彈跳彈頭</div>' +
+        '<div class="version-line" style="text-align:center">v2026-12-27.1 · 大地遠區推力 35%／多人經驗分享</div>' +
       "</div>"
     );
     el.screen.scrollTop = oldScroll;
@@ -2562,12 +2562,12 @@
         '<div class="howto">' +
           '<div class="row"><span class="dot">1</span><span>房主建立房間後，把<b>房間碼</b>告訴朋友；朋友不用註冊，在這頁輸入房間碼即可加入（連線走雲端中繼，連不上會自動切換備援路線）。若開啟的連結帶有 <b>?room=房間碼</b>，會自動加入。進房後不用回首頁：在<b>大廳或結算畫面</b>就能換技能、強化技能卡，隊友即時看到，房主開始的瞬間鎖定。</span></div>' +
           '<div class="row"><span class="dot">2</span><span>砲台<b>直直往前射擊</b>，不會自動瞄準。拖曳畫面（或 ← → / A D）移動砲台，對準怪物站位才能命中；命中、暴擊與擊殺都有音效，可用右上「音效」開關靜音。局內左上可切<b>1 倍速 / 2 倍速</b>（聯機由房主控制、同步全隊，客人只能看目前速度）；<b>單人</b>另有<b>暫停 / 繼續</b>，切到背景也會自動暫停。</span></div>' +
-          '<div class="row"><span class="dot">3</span><span>擊殺得<b>經驗</b>，每人獨立升等三選一技能：卡池是 8 張通用強化＋你裝備的 3 種屬性卡。不喜歡可按<b>洗牌</b>換一組（新三個不會跟上一組重複）；選技能只停自己的砲台，隊友繼續打。選過的技能會顯示在<b>右上角技能欄</b>，點圖示可看目前效果。</span></div>' +
+          '<div class="row"><span class="dot">3</span><span>擊殺得<b>經驗</b>（多人時非擊殺者也獲得一半經驗，避免弱者沒體驗），每人獨立升等三選一技能：卡池是 8 張通用強化＋你裝備的 3 種屬性卡。不喜歡可按<b>洗牌</b>換一組（新三個不會跟上一組重複）；選技能只停自己的砲台，隊友繼續打。選過的技能會顯示在<b>右上角技能欄</b>，點圖示可看目前效果。</span></div>' +
           '<div class="row"><span class="dot">4</span><span>怪物碰到防線會攻擊<b>共享防線</b>，血量歸零全隊失敗。</span></div>' +
           '<div class="row"><span class="dot">5</span><span>每局依到達波數獲得<b>錢錢</b>，普通通關 800、精英 1400、噩夢 2400。用錢錢在「技能卡強化」把 21 張卡升到 Lv.15（首頁、大廳、結算畫面都能開）；每升 4 級解鎖特殊強化，任何卡升級也會增加普攻攻擊力。</span></div>' +
           '<div class="row"><span class="dot">6</span><span><b>難度與無盡</b>：普通通關解鎖精英、精英通關解鎖噩夢，房主在大廳選難度。通關 10 波後可選<b>進入無盡</b>，第 11 波起怪物持續變強、每 4 波 Boss，看全隊能守到第幾波；無盡每守滿一波 +120 錢錢（依難度倍率），結束時一次結算。</span></div>' +
         "</div>" +
-        '<div class="version-line">v2026-12-24.8 · 新增共鳴／虛空／重力／彈跳彈頭</div>' +
+        '<div class="version-line">v2026-12-27.1 · 大地遠區推力 35%／多人經驗分享</div>' +
       "</div>"
     );
     Array.prototype.forEach.call(document.querySelectorAll("#equipGrid .equip-card"), function (card) {
@@ -4057,23 +4057,31 @@
         areaDamage(e.x, e.y, secondaryRadius, secondaryDmg, owner, e.id, { source: "boomSecondary" });
       }
     }
-    // 經驗歸擊殺者；光球在房主端模擬，飛到該玩家砲台
-    if (owner) {
+    /* 經驗分配（v2026-12-27.1 使用者定案）：擊殺者全額；多人時其他每位玩家
+       獲得「自己若擊殺會獲得的經驗（含自己的經驗結晶倍率、Boss 經驗局外
+       Lv.4、光球雙倍局外 Lv.12）」的一半，避免弱者沒體驗。Boss 同樣適用；
+       單人維持全額。分享只給經驗，不觸發擊殺效果（聖光/共鳴加限/擊殺加速
+       仍只歸擊殺者，見上方）。光球在房主端模擬，飛到各玩家砲台才入帳，
+       經驗不取整、小數保留（同現行結算）。無擊殺者（owner 為空）時全隊
+       皆視為非擊殺者，各得一半。 */
+    S.players.forEach(function (pl) {
+      var shareMul = (owner && pl.id === owner.id) ? 1 : (S.players.length > 1 ? 0.5 : 0);
+      if (!shareMul) return;
       var orbs = Math.min(6, Math.max(1, Math.round(e.xp / 2)));
-      var xpTotal = e.xp * owner.xpMul;
-      if (e.type === "boss" && hasMeta(owner, "xp", 4)) xpTotal *= 1.5;
+      var xpTotal = e.xp * pl.xpMul * shareMul;
+      if (e.type === "boss" && hasMeta(pl, "xp", 4)) xpTotal *= 1.5;
       var per = xpTotal / orbs;
       for (var i = 0; i < orbs; i++) {
         var value = per;
-        if (hasMeta(owner, "xp", 12) && Math.random() < 0.10) value *= 2;
+        if (hasMeta(pl, "xp", 12) && Math.random() < 0.10) value *= 2;
         S.orbs.push({
-          id: S.nextId++, owner: owner.id,
+          id: S.nextId++, owner: pl.id,
           x: e.x + rand(-14, 14), y: e.y + rand(-14, 14),
           vx: rand(-70, 70), vy: rand(-110, -30),
           value: value, t: 0, delay: i * 0.05
         });
       }
-    }
+    });
   }
   function explode(x, y, baseDmg, owner, excludeId) {
     var radius = 52 + owner.boomLv * 16;
@@ -4149,7 +4157,7 @@
   var EARTH_KB_CD = 1.5; // 每隻怪物的大地擊退冷卻秒數（全域共用）
   var EARTH_KNOCK_DECAY = 320;
   var EARTH_ZONE_Y = FENCE_Y * 2 / 3; // 近防線 1/3 區界線（約 y=397）
-  var EARTH_FAR_SCALE = 0.4; // 遠區擊退/定身/震波弱化倍率
+  var EARTH_FAR_SCALE = 0.35; // 遠區擊退推力/立即位移/定身弱化倍率（震波範圍 60%、震波傷害 55% 另計不變）
   function earthNearZoneY(y, r) { return y + (r || 0) >= EARTH_ZONE_Y; }
   function earthPushPx(lv, near, owner) { // 直接命中的總推開距離（立即位移 + 速度衰減位移）估計
     var scale = near === false ? EARTH_FAR_SCALE : 1;
@@ -6154,7 +6162,7 @@
           enemiesList: snap.enemies.map(function (e) { return { id: e.id, type: e.type, x: e.x, y: e.y, hp: e.hp, maxHp: e.maxHp, burn: !!e.burn, poisoned: !!e.poisoned, slowed: !!e.slowed, voidStacks: e.voidStacks || 0 }; }),
           bullets: snap.bullets.map(function (b) { return { owner: b.owner, x: b.x, y: b.y, vx: b.vx, vy: b.vy, galeExtra: !!b.galeExtra, galeGuarantee: !!b.galeGuarantee, bounce: !!b.bounce }; }),
           players: snap.players.map(function (p) {
-            return { id: p.id, name: p.name, x: p.x, level: p.level, choosing: p.choosing, online: p.online, choices: p.choices, skillCounts: p.skillCounts,
+            return { id: p.id, name: p.name, x: p.x, level: p.level, xp: p.xp, xpNext: p.xpNext, choosing: p.choosing, online: p.online, choices: p.choices, skillCounts: p.skillCounts,
               pending: p.pending, maxedMoney: p.maxedMoney || 0,
               atk: p.atk, fireRate: p.fireRate, crit: p.crit, xpMul: p.xpMul,
               repairLv: p.repairLv || 0, repairCd: p.repairCd || 0,
@@ -6362,13 +6370,15 @@
         }) : [],
         players: S ? S.players.map(function (p) {
           return { id: p.id, atk: Math.round(p.atk), crit: p.crit, flameLv: p.flameLv, poisonLv: p.poisonLv, galeLv: p.galeLv || 0,
-            resonanceLv: p.resonanceLv || 0, voidLv: p.voidLv || 0, gravityLv: p.gravityLv || 0, bounceLv: p.bounceLv || 0, projectiles: p.projectiles, pierce: p.pierce, galeHitCount: p.galeHitCount || 0, galeStillTime: Math.round((p.galeStillTime || 0) * 1000) / 1000, galeStillActive: !!p.galeStillActive, galePending: (p.galePending || []).length,
+            resonanceLv: p.resonanceLv || 0, voidLv: p.voidLv || 0, gravityLv: p.gravityLv || 0, bounceLv: p.bounceLv || 0, projectiles: p.projectiles, pierce: p.pierce,
+            level: p.level, xp: Math.round(p.xp * 1000) / 1000, xpNext: p.xpNext, pending: p.pending, choosing: !!p.choosing, choices: (p.choices || []).slice(), kills: p.kills, xpMul: p.xpMul, holyLv: p.holyLv || 0, maxedMoney: p.maxedMoney || 0, galeHitCount: p.galeHitCount || 0, galeStillTime: Math.round((p.galeStillTime || 0) * 1000) / 1000, galeStillActive: !!p.galeStillActive, galePending: (p.galePending || []).length,
             meta: sanitizeMeta(p.meta), skillCounts: p.skillCounts };
         }) : [],
         gravityFields: S ? (S.gravityFields || []).map(function (g) {
           return { id: g.id, x: Math.round(g.x), y: Math.round(g.y), r: g.r, owner: g.owner,
             remain: Math.round((g.until - S.time) * 100) / 100, cap: gravityCap() };
         }) : [],
+        orbs: S ? S.orbs.map(function (o) { return { owner: o.owner, value: Math.round(o.value * 1000) / 1000 }; }) : [],
         bullets: S ? S.bullets.map(function (b) {
           return { id: b.id, owner: b.owner, x: Math.round(b.x), y: Math.round(b.y),
             vx: Math.round(b.vx), vy: Math.round(b.vy), pierce: b.pierce,
