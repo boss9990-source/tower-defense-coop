@@ -1149,8 +1149,8 @@
           (p.bounceLv > 0 ? "（目前 Lv." + p.bounceLv + "）" : ""); },
       apply: function (p) { p.bounceLv += 1; } },
     { id: "crit", name: "致命瞄準", icon: "target", color: "#ff8fb3", weight: 8, max: 5,
-      desc: function (p) { return "你的暴擊率 +18%，暴擊造成 " + critDamageMul(p).toFixed(2).replace(/0$/, "") + " 倍傷害（目前 " + Math.round(p.crit * 100) + "% → " + Math.round(Math.min(0.9, p.crit + 0.18) * 100) + "%）" + (hasMeta(p, "crit", 12) ? "；你造成的所有傷害都能暴擊（只適用自己的傷害，不含隊友）" : ""); },
-      apply: function (p) { p.crit = Math.min(0.9, p.crit + 0.18); } },
+      desc: function (p) { return "你的暴擊率 +18%（無上限），暴擊造成 " + critDamageMul(p).toFixed(2).replace(/0$/, "") + " 倍傷害（目前 " + Math.round(p.crit * 100) + "% → " + Math.round((p.crit + 0.18) * 100) + "%）" + (hasMeta(p, "crit", 12) ? "；你造成的所有傷害都能暴擊（只適用自己的傷害，不含隊友）" : ""); },
+      apply: function (p) { p.crit = p.crit + 0.18; } }, // 暴擊率無上限（v2026-12-27.3），可超過 100%
     { id: "repair", name: "緊急修復", icon: "heart", color: "#8fe388", weight: 8, max: 5,
       desc: function (p) {
         var cur = (p.skillCounts && p.skillCounts.repair) || p.repairLv || 0;
@@ -1242,8 +1242,8 @@
       effect: function (lv) { return "穿透後命中的子彈傷害 +" + metaPctText((metaFactorForLv(lv) - 1) * 100) + "%"; },
       specials: ["每次穿透命中使該子彈後續傷害 +8%，最多 +40%", "穿透命中第 3 隻起引發小震波，造成 20% 攻擊力範圍傷害", "擁有穿透彈頭時，穿透次數額外 +2"] },
     crit: { per: "暴擊傷害 +0.05 倍（由 2 倍往上加）",
-      effect: function (lv) { return "擁有致命瞄準時，暴擊傷害為 " + (2 + lv * 0.05 + (lv >= 15 ? 0.2 : 0)).toFixed(2).replace(/0$/, "") + " 倍" + (lv >= 8 ? "；初始暴擊率 +15%" : "") + (lv >= 12 ? "；所有傷害可暴擊" : ""); },
-      specials: ["暴擊使目標易傷 5 秒，受到所有傷害 +10%", "初始暴擊率 +15%（開局即有，不需抽卡）", "你造成的所有傷害都能暴擊（普攻、爆炸、閃電鏈、潮汐、大地震波、燃燒、毒傷、毒爆、爆燃等；只適用自己的傷害，不含隊友）"] },
+      effect: function (lv) { return "擁有致命瞄準時，暴擊傷害為 " + (2 + lv * 0.05 + (lv >= 15 ? 0.2 : 0)).toFixed(2).replace(/0$/, "") + " 倍" + (lv >= 4 ? "；初始暴擊率 +15%" : "") + (lv >= 8 ? "；每 1% 暴擊率使暴擊傷害 +0.3%（乘算）" : "") + (lv >= 12 ? "；所有傷害可暴擊" : ""); },
+      specials: ["初始暴擊率 +15%（開局即有，不需抽卡）", "每 1% 暴擊率使暴擊傷害 +0.3%（乘算，暴擊率無上限、超過 100% 也照算）", "你造成的所有傷害都能暴擊（普攻、爆炸、閃電鏈、潮汐、大地震波、燃燒、毒傷、毒爆、爆燃等；只適用自己的傷害，不含隊友）"] },
     repair: { per: "緊急修復的回復量 +2.5%（冷卻固定 20 秒）",
       effect: function (lv) { return "緊急修復回復量 +" + metaPctText((metaFactorForLv(lv) - 1) * 100) + "%，冷卻仍固定 20 秒"; },
       specials: ["每次觸發修復，額外獲得完整修復量 25% 的防線護盾（不論實際補到多少生命，滿血溢出也照算；護盾無上限）", "防線生命低於 35% 時，緊急修復冷卻速度變為 2 倍", "修復溢出全數轉護盾；生命滿也會繼續修復疊護盾，護盾無上限、可無限疊加"] },
@@ -1300,7 +1300,7 @@
      chain 跳 lv 隻／每跳 40+10lv%、flame 上限 3+lv 層／每層 11+4lv%／爆燃 35+10lv%、持續 2.5+.3lv 秒、
      poison 層數上限 4+lv 層／每層最大生命 .35+.05lv%／毒爆 1.4+.4lv%（無攻擊力上限、Boss 同百分比）、持續 3 秒、
      gale 彈速 +9lv%／前 4 次命中額外射擊 5+5lv%＋第 5 次命中保底、earth 近區擊退 earthPushPx／定身 .22+.06lv 秒／震波半徑 44+12lv・傷害 16+6lv%、tide 扇形 2×(47+4lv) 度／射程 95+18lv／濺射 38+9lv%、holy 每殺 lv+1 點、
-     crit +18%/層上限 90%（初始 5%）、repair 每 20 秒回 REPAIR_PCT、armor 上限 +40%/層複利、xp XP_BONUS。 */
+     crit +18%/層無上限（初始 5%，局外 Lv.4 開局 20%、抽滿 110%）、repair 每 20 秒回 REPAIR_PCT、armor 上限 +40%/層複利、xp XP_BONUS。 */
   var SKILL_GUIDE = {
     atk: { base: "提升你的攻擊力，子彈與各技能傷害都跟著變高，每層複利疊乘。",
       rows: ["攻擊力 +35%（累計約 ×1.35）", "再 +35%（累計約 ×1.82）", "再 +35%（累計約 ×2.46）", "再 +35%（累計約 ×3.32）", "再 +35%（累計約 ×4.48）"] },
@@ -1356,8 +1356,8 @@
              "機率 15%，半徑約 110，拉速約 95/秒"] },
     bounce: { base: "只有一發子彈適用：多重平行彈中靠牆側最外側那發改為往近牆斜射約 35 度的彈跳彈，其他平行彈維持直射；只有一發時該發即彈跳彈。撞牆反彈不消耗次數；命中怪物左右反向、繼續往上鋸齒彈射，每次彈射後傷害剩 85%，次數用完後下一次命中消失。穿透優先：先消耗穿透直穿，穿透用完下一次命中才彈射，彈射後穿透次數重置。疾風額外彈不是彈跳彈。局外 Lv.4 彈射後傷害改為 +15%；Lv.8 左右最外側各一發；Lv.12 彈射次數 +2。",
       rows: ["彈跳彈命中怪物可彈射 1 次，彈射後傷害剩 85%", "可彈射 2 次", "可彈射 3 次", "可彈射 4 次", "可彈射 5 次"] },
-    crit: { base: "提升暴擊率，暴擊造成 2 倍傷害（初始暴擊率 5%）。",
-      rows: ["暴擊率 +18%（5% → 23%）", "再 +18%（→ 41%）", "再 +18%（→ 59%）", "再 +18%（→ 77%）", "再 +18%（→ 90% 上限）"] },
+    crit: { base: "提升暴擊率，暴擊造成 2 倍傷害，暴擊率無上限、可超過 100%（初始暴擊率 5%；局外 Lv.4 初始 +15% 開局 20%、抽滿 5 張達 110%；局外 Lv.8 每 1% 暴擊率使暴擊傷害 +0.3% 乘算；局外 Lv.12 自己所有傷害都能暴擊）。",
+      rows: ["暴擊率 +18%（5% → 23%）", "再 +18%（→ 41%）", "再 +18%（→ 59%）", "再 +18%（→ 77%）", "再 +18%（→ 95%，無上限）"] },
     repair: { base: "選到當下無視冷卻立刻修復一次，之後每 20 秒自動修復共享防線；未達局外 Lv.12 時滿血保持就緒、不浪費。局外 Lv.4 每次觸發額外獲得完整修復量 25% 護盾（不論實際補到多少生命，滿血溢出也照算）；Lv.8 防線生命低於 35% 時冷卻速度 2 倍；Lv.12 修復溢出全數轉護盾，生命滿也會繼續修復疊護盾，護盾無上限、可無限疊加。",
       rows: ["每 20 秒修復防線上限 10%", "每 20 秒修復 15%", "每 20 秒修復 20%", "每 20 秒修復 25%", "每 20 秒修復 30%"] },
     armor: { base: "提升共享防線血量上限，並立即修復增加的部分，全隊共享，每層複利疊乘。",
@@ -1722,7 +1722,7 @@
       flameLv: 0, poisonLv: 0, galeLv: 0, earthLv: 0, tideLv: 0, holyLv: 0,
       resonanceLv: 0, voidLv: 0, gravityLv: 0, bounceLv: 0,
       galeHitCount: 0, galeStillTime: 0, galeStillActive: false, galePending: [], // 疾風保底計數（0–4）／站定計時／保底雙發第二發佇列
-      equip: sanitizeEquip(equip), crit: 0.05 + (cleanMeta.crit >= 8 ? 0.15 : 0), xpMul: 1, // 致命瞄準局外 Lv.8：初始暴擊率 +15%，開局即有
+      equip: sanitizeEquip(equip), crit: 0.05 + (cleanMeta.crit >= 4 ? 0.15 : 0), xpMul: 1, // 致命瞄準局外 Lv.4：初始暴擊率 +15%，開局即有
       repairLv: 0, repairCd: 0, // 緊急修復等級與冷卻剩餘秒數（0 = 冷卻完成，待防線受傷觸發）
       kills: 0, skillCounts: {}
     };
@@ -2098,7 +2098,7 @@
           '<div class="status-line" id="saveStatus"></div>' +
         "</div>" +
         '<div class="stack"><button class="big-btn" id="btnMetaBack" type="button">返回首頁</button></div>' +
-        '<div class="version-line" style="text-align:center">v2026-12-27.2 · 劇毒無上限／燃燒遞增無上限</div>' +
+        '<div class="version-line" style="text-align:center">v2026-12-27.3 · 暴擊無上限</div>' +
       "</div>"
     );
     el.screen.scrollTop = oldScroll;
@@ -2567,7 +2567,7 @@
           '<div class="row"><span class="dot">5</span><span>每局依到達波數獲得<b>錢錢</b>，普通通關 800、精英 1400、噩夢 2400。用錢錢在「技能卡強化」把 21 張卡升到 Lv.15（首頁、大廳、結算畫面都能開）；每升 4 級解鎖特殊強化，任何卡升級也會增加普攻攻擊力。</span></div>' +
           '<div class="row"><span class="dot">6</span><span><b>難度與無盡</b>：普通通關解鎖精英、精英通關解鎖噩夢，房主在大廳選難度。通關 10 波後可選<b>進入無盡</b>，第 11 波起怪物持續變強、每 4 波 Boss，看全隊能守到第幾波；無盡每守滿一波 +120 錢錢（依難度倍率），結束時一次結算。</span></div>' +
         "</div>" +
-        '<div class="version-line">v2026-12-27.2 · 劇毒無上限／燃燒遞增無上限</div>' +
+        '<div class="version-line">v2026-12-27.3 · 暴擊無上限</div>' +
       "</div>"
     );
     Array.prototype.forEach.call(document.querySelectorAll("#equipGrid .equip-card"), function (card) {
@@ -3517,7 +3517,7 @@
       poisonStacks: 0, poisonMax: 0, poisonUntil: 0, poisonPct: 0,
       poisonOwner: 0, poisonAcc: 0, poisonBurstCdUntil: 0,
       seed: Math.random() * 100, knock: 0, stunUntil: 0, earthKbUntil: 0, dead: false,
-      frozenUntil: 0, vulnUntil: 0, burnAge: 0, lastAtkOwner: 0, atkCombo: 0,
+      frozenUntil: 0, burnAge: 0, lastAtkOwner: 0, atkCombo: 0,
       voidStacks: 0, voidUntil: 0, voidPer: 0, voidBurstUsed: false, gravityDmgUntil: 0
     });
   }
@@ -3675,7 +3675,7 @@
      Lv.4 反傷：怪物攻擊防線時，每位局外 Lv.4 以上的玩家各自反擊該怪物
        「怪物最大生命 10%＋反擊者攻擊力 200%」；護盾擋下、無敵期間被攻擊
        也照樣反傷。反傷不吃暴擊（連暴擊 Lv.12 的全傷害暴擊也不適用）、
-       不觸發屬性效果、不擊退，傷害不吃隨機浮動與易傷/緩速增傷，公式精確。
+       不觸發屬性效果、不擊退，傷害不吃隨機浮動與緩速增傷，公式精確。
      Lv.8 保命：致死傷害時強制恢復到生命上限 30%＋無敵 3 秒；每位局外
        Lv.8 以上隊友提供 1 次，全隊共用、最多 4 次（房主權威，快照同步）。
      Lv.12 最後防線：保命次數全部用完後才觸發，保留 1 點＋生命上限 20% 護盾（無上限疊加），
@@ -3979,16 +3979,21 @@
     }
   }
   function critDamageMul(owner) {
-    if (!owner || !owner.skillCounts || !(owner.skillCounts.crit > 0)) return 2;
+    if (!owner) return 2;
     var lv = metaLvOf(owner, "crit");
-    return 2 + lv * 0.05 + (lv >= META_MAX_LV ? 0.2 : 0);
+    // 每級 +0.05 倍需局內抽到致命瞄準才生效；沒抽到基礎 2 倍。
+    var base = (owner.skillCounts && owner.skillCounts.crit > 0)
+      ? 2 + lv * 0.05 + (lv >= META_MAX_LV ? 0.2 : 0) : 2;
+    // 局外 Lv.8：每 1% 暴擊率使暴擊傷害 +0.3%（乘算，整體暴擊傷害都乘，
+    // 沒抽卡的基礎 2 倍也乘；暴擊率無上限，超過 100% 照算）。
+    if (lv >= 8) base *= 1 + (owner.crit || 0) * 0.3;
+    return base;
   }
   function damageEnemy(e, rawDmg, owner, opts) {
     if (e.dead) return { crit: false, dmg: 0, killed: true };
     opts = opts || {};
     var dmgIn = rawDmg;
     if (!opts.exact && owner && hasMeta(owner, "frost", 4) && S.time < e.slowUntil) dmgIn *= 1.12;
-    if (!opts.exact && S.time < (e.vulnUntil || 0)) dmgIn *= 1.10;
     // 虛空印記：全隊傷害提高（精確公式傷害如反傷/疊滿爆發不吃，維持公式值）
     if (!opts.exact && e.voidStacks > 0 && S.time < (e.voidUntil || 0)) {
       dmgIn *= 1 + e.voidStacks * (e.voidPer || 0);
@@ -3997,13 +4002,12 @@
     // 毒爆/爆燃等 noCrit 來源）在致命瞄準局外 Lv.12 後，自己的所有傷害都能暴擊，
     // 只看傷害歸屬者自己的局外等級，隊友的傷害不受影響。
     var canCrit = !!owner && !opts.neverCrit && (!opts.noCrit || hasMeta(owner, "crit", 12));
-    var crit = canCrit && Math.random() < Math.min(0.95, owner.crit);
+    var crit = canCrit && Math.random() < owner.crit; // 暴擊率無上限，>100% 必暴擊
     var dmg = dmgIn * (crit ? critDamageMul(owner) : 1) * (opts.exact ? 1 : rand(0.92, 1.08));
     e.hp -= dmg;
     if (!opts.quiet) e.flash = 0.09;
     if (!opts.noKnock && e.type !== "boss") e.knock = Math.max(e.knock, Math.min(44, e.knock + 24));
     if (!opts.quiet || crit) pushFx({ k: "floater", x: e.x, y: e.y - e.r - 4 + (opts.labelDy || 0), text: (opts.label || "") + (crit ? "暴擊 " : "") + fmtNum(dmg), color: crit ? "#ffb03a" : (opts.labelColor || "#ffffff"), size: crit ? (opts.quiet ? 17 : 20) : (opts.label ? 15 : 14) });
-    if (crit && owner && hasMeta(owner, "crit", 4) && !e.dead) e.vulnUntil = S.time + 5;
     if (e.hp <= 0 && !e.dead) {
       killEnemy(e, owner, { crit: !!crit, source: opts.source || "" });
     }
@@ -4852,7 +4856,7 @@
       case "bounce": return "彈跳 Lv." + me.bounceLv + "：" + (hasMeta(me, "bounce", 8) ? "左右最外側各一發" : "靠牆側最外側一發") +
         "斜射彈跳彈，命中怪物彈射 " + bounceCountFor(me) + " 次，每次彈射後傷害" +
         (hasMeta(me, "bounce", 4) ? " +15%" : "剩 85%") + "；撞牆反彈不耗次數，穿透優先、彈射後穿透重置。";
-      case "crit": return "目前暴擊率 " + Math.round(me.crit * 100) + "%" + (hasMeta(me, "crit", 8) ? "（含局外 Lv.8 初始 +15%）" : "") + "，暴擊造成 " + critDamageMul(me).toFixed(2).replace(/0$/, "") + " 倍傷害並有專屬音效。" + (hasMeta(me, "crit", 12) ? "局外 Lv.12：你造成的所有傷害都能暴擊（普攻、爆炸、閃電鏈、潮汐、大地震波、燃燒、毒傷、毒爆、爆燃等；只適用自己的傷害，不含隊友）。" : "");
+      case "crit": return "目前暴擊率 " + Math.round(me.crit * 100) + "%（無上限）" + (hasMeta(me, "crit", 4) ? "（含局外 Lv.4 初始 +15%）" : "") + "，暴擊造成 " + critDamageMul(me).toFixed(2).replace(/0$/, "") + " 倍傷害並有專屬音效。" + (hasMeta(me, "crit", 8) ? "局外 Lv.8：每 1% 暴擊率使暴擊傷害 +0.3%（乘算）。" : "") + (hasMeta(me, "crit", 12) ? "局外 Lv.12：你造成的所有傷害都能暴擊（普攻、爆炸、閃電鏈、潮汐、大地震波、燃燒、毒傷、毒爆、爆燃等；只適用自己的傷害，不含隊友）。" : "");
       case "repair": {
         var rLv = me.repairLv || count, rCd = me.repairCd || 0;
         return "緊急修復 Lv." + rLv + "：選到立刻修復一次，之後每 " + REPAIR_CD + " 秒自動修復共享防線 " + metaPctText(repairPct(rLv) * metaFactor(me, "repair")) + "% 血量。" +
@@ -6444,6 +6448,11 @@
         extra: Math.round(resonanceExtraDmg(p) * 100) / 100,
         fenceMax: S ? S.fenceMax : 0, fenceHp: S ? Math.round(S.fenceHp) : 0,
         fenceShield: S ? Math.round(S.fenceShield || 0) : 0 } : null;
+    },
+    critCalc: function (id) {
+      var p = simPlayer(id || myId);
+      return p ? { crit: p.crit, mul: critDamageMul(p),
+        metaCrit: metaLvOf(p, "crit"), cards: (p.skillCounts && p.skillCounts.crit) || 0 } : null;
     },
     voidMark: function (enemyId, playerId, times) {
       if (!S) return null;
