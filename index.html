@@ -441,8 +441,10 @@
   .skill-detail .d-chips { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 7px; }
   .skill-detail .d-chip { font-size: 11px; font-weight: 900; padding: 1px 8px; border-radius: 999px; border: 1.5px solid var(--rarity); color: var(--rarity); }
   .skill-detail .d-chip.count { border-color: rgba(255,217,77,.65); color: #ffd94d; }
-  .skill-detail .d-effect { margin-top: 7px; font-size: 13px; font-weight: 600; color: #dff2e8; line-height: 1.55; }
-  .skill-detail .d-hint { margin-top: 6px; font-size: 11px; font-weight: 700; color: #8fb3a2; }
+  .skill-detail .d-effect { margin-top: 7px; font-size: 13.5px; font-weight: 800; color: #fff; line-height: 1.5; }
+  .skill-detail .d-specials { margin-top: 5px; font-size: 12px; font-weight: 700; color: #bfe8d2; line-height: 1.65; }
+  .skill-detail .d-specials .sp { white-space: nowrap; }
+  .skill-detail .d-specials .sp.locked { color: #7d9489; font-weight: 600; }
 
   .banner {
     position: absolute; top: 21%; left: 0; right: 0; z-index: 6; text-align: center;
@@ -1312,6 +1314,30 @@
     bounce: { per: "彈跳彈傷害 +2.5%",
       effect: function (lv) { return "彈跳彈傷害 +" + metaPctText((metaFactorForLv(lv) - 1) * 100) + "%"; },
       specials: ["每次彈射後傷害不衰減，反而 +15%（越彈越痛）", "左右最外側各一發彈跳彈，分別往兩側牆斜射（只有一發子彈時維持一發）", "彈射次數 +2"] }
+  };
+  /* 局內詳情特殊強化短句（精簡版，與 META_INFO.specials 長句對應；長句只留強化頁） */
+  var META_SHORT = {
+    atk: ["每5輪重砲+50%", "暴擊濺射30%", "連擊每次+4%"],
+    rate: ["每10輪疾射2秒", "擊殺射速+25%", "每8輪免費追加"],
+    multi: ["外側彈+25%", "命中15%分裂", "滿層+1發"],
+    pierce: ["穿透後續+8%", "第3隻起震波", "穿透+2"],
+    crit: ["初始暴擊率 +15%", "每1%暴擊率，暴擊傷害 +0.3%", "所有傷害可暴擊"],
+    repair: ["觸發額外25%護盾", "低血冷卻2倍速", "滿血疊護盾"],
+    armor: ["攻擊防線反傷", "致死保命+無敵", "最後防線1血+護盾"],
+    xp: ["Boss經驗+50%", "升等射速+30%", "光球10%雙倍"],
+    boom: ["中心額外35%", "燃燒地面3秒", "擊殺二次爆炸"],
+    frost: ["緩速怪受傷+12%", "12%凍結1秒", "凍結碎裂"],
+    chain: ["可回跳", "最後一跳爆炸", "跳次+2"],
+    flame: ["爆燃點燃3層", "點燃蔓延1層", "燃燒遞增無上限"],
+    poison: ["死亡傳染毒層", "毒層上限+3", "毒傷25%雙倍"],
+    gale: ["保底彈+100%", "站定射速+20%", "保底射2發"],
+    earth: ["擊退緩速", "震波範圍+40%", "Boss擊退定身翻倍"],
+    tide: ["濺射緩速", "回浪35%", "扇形+30度・射程+25%"],
+    holy: ["殺Boss回血10倍", "溢出轉護盾", "低血回血翻倍"],
+    resonance: ["滿血傷害+50%", "加護盾值3%", "擊殺上限+1"],
+    void: ["疊滿爆5%", "斬殺小怪", "斬殺Boss"],
+    gravity: ["場內持續傷害", "場上限4個", "消失坍縮"],
+    bounce: ["彈射傷害+15%", "左右各一發", "彈射+2"]
   };
   /* 技能卡詳細說明：基礎效果一句話機制＋局內 Lv.1-5 每層數值。
      數值為局內基礎值（未含局外強化加成），與戰鬥 code 公式逐項對齊：
@@ -2281,7 +2307,7 @@
           '<div class="status-line" id="saveStatus"></div>' +
         "</div>" +
         '<div class="stack"><button class="big-btn" id="btnMetaBack" type="button">返回首頁</button></div>' +
-        '<div class="version-line" style="text-align:center">v2026-12-28.1 · 紀錄與成就</div>' +
+        '<div class="version-line" style="text-align:center">v2026-12-28.2 · 技能詳情精簡</div>' +
       "</div>"
     );
     el.screen.scrollTop = oldScroll;
@@ -2740,7 +2766,7 @@
         '<div class="meta-group-title">成就</div>' +
         '<div class="ach-list">' + achHtml + "</div>" +
         '<div class="stack"><button class="big-btn" id="btnRecordsBack" type="button">返回首頁</button></div>' +
-        '<div class="version-line" style="text-align:center">v2026-12-28.1 · 紀錄與成就</div>' +
+        '<div class="version-line" style="text-align:center">v2026-12-28.2 · 技能詳情精簡</div>' +
       "</div>"
     );
     $("btnRecordsBack").addEventListener("click", function () {
@@ -2796,7 +2822,7 @@
           '<div class="row"><span class="dot">5</span><span>每局依到達波數獲得<b>錢錢</b>，普通通關 800、精英 1400、噩夢 2400。用錢錢在「技能卡強化」把 21 張卡升到 Lv.15（首頁、大廳、結算畫面都能開）；每升 4 級解鎖特殊強化，任何卡升級也會增加普攻攻擊力。</span></div>' +
           '<div class="row"><span class="dot">6</span><span><b>難度與無盡</b>：普通通關解鎖精英、精英通關解鎖噩夢，房主在大廳選難度。通關 10 波後可選<b>進入無盡</b>，第 11 波起怪物持續變強、每 4 波 Boss，看全隊能守到第幾波；無盡每守滿一波 +120 錢錢（依難度倍率），結束時一次結算。</span></div>' +
         "</div>" +
-        '<div class="version-line">v2026-12-28.1 · 紀錄與成就</div>' +
+        '<div class="version-line">v2026-12-28.2 · 技能詳情精簡</div>' +
       "</div>"
     );
     Array.prototype.forEach.call(document.querySelectorAll("#equipGrid .equip-card"), function (card) {
@@ -5052,61 +5078,54 @@
     renderSkillBar(me);
   }
 
-  /* 右上角技能被動欄：只顯示自己的已選技能 */
+  /* 右上角技能被動欄：只顯示自己的已選技能。
+     局內詳情精簡格式（v2026-12-28.2）：第一行目前實際數值一句，
+     第二行三個特殊強化短句（已解鎖 ✓、未解鎖灰字標等級）；
+     機制解釋與完整條款只留局外強化頁，局內不重複。 */
   function skillEffectText(id, me, count) {
     switch (id) {
-      case "atk": return "目前攻擊力 " + Math.round(me.atk) + "，每一發直射子彈都吃這個傷害。";
-      case "rate": return "目前射速每秒 " + (+me.fireRate).toFixed(1) + " 發，持續直直往前射擊。";
-      case "multi": return "目前同時直射 " + me.projectiles + " 發子彈，平行往前覆蓋更寬的站位。";
-      case "pierce": return "子彈命中後可再穿透 " + me.pierce + " 隻怪物，沿直線打穿一整列。";
-      case "boom": return "爆炸 Lv." + me.boomLv + "：命中時爆炸，半徑約 " + (52 + me.boomLv * 16) + "，對周圍怪物造成約 " + Math.round((0.45 + me.boomLv * 0.13) * metaFactor(me, "boom") * 100) + "% 攻擊力的範圍傷害。";
-      case "frost": return "冰霜 Lv." + me.frostLv + "：命中緩速怪物約 " + Math.round((1 - Math.max(0.38, 0.78 - me.frostLv * 0.09)) * 100) + "%，持續約 " + ((1.1 + me.frostLv * 0.35) * metaFactor(me, "frost")).toFixed(1) + " 秒。";
-      case "chain": return "閃電鏈 Lv." + me.chainLv + "：命中必定放出閃電，跳擊附近最多 " + (me.chainLv + (hasMeta(me, "chain", 12) ? 2 : 0)) + " 隻怪物，每跳造成約 " + Math.round((0.4 + me.chainLv * 0.1) * metaFactor(me, "chain") * 100) + "% 攻擊力的傷害。";
-      case "flame": return "烈焰 Lv." + me.flameLv + "：命中疊 1 層燃燒（最多 " + flameMaxStacks(me.flameLv) + " 層、重複命中刷新 " + burnDurationFor(me.flameLv).toFixed(1) + " 秒），每層每秒造成攻擊力 " + Math.round(flamePerStackPct(me.flameLv) * metaFactor(me, "flame") * 100) + "% 傷害；燃燒中的怪物死亡時爆燃，對周圍造成攻擊力 " + Math.round(flameCombustionPct(me.flameLv) * metaFactor(me, "flame") * (hasMeta(me, "flame", 4) ? 1.6 : 1) * 100) + "% 傷害並點燃牠們 " + (hasMeta(me, "flame", 4) ? 3 : 2) + " 層，可連鎖清群。";
-      case "poison": return "劇毒 Lv." + me.poisonLv + "：命中疊 1 層毒（最多 " + (4 + me.poisonLv + (hasMeta(me, "poison", 8) ? 3 : 0)) + " 層、持續 3 秒可刷新），每層每秒造成怪物最大生命 " + metaPctText(poisonPerStackPct(me.poisonLv) * metaFactor(me, "poison") * 100) + "% 傷害（無上限，Boss 同百分比）；疊滿觸發毒爆，造成最大生命 " + metaPctText(poisonBurstPct(me.poisonLv) * metaFactor(me, "poison") * 100) + "% 傷害並濺射周圍一半，毒層減半。";
-      case "gale": return "疾風 Lv." + me.galeLv + "：彈速 +" + Math.round(me.galeLv * 9) + "%，前 4 次命中 " + Math.round(galeChance(me) * 100) + "% 機率額外射一發，第 5 次保底（目前計數 " + Math.max(0, Math.min(4, Math.floor(+me.galeHitCount || 0))) + "/4" + ((+me.galeHitCount || 0) >= 4 ? "，下一命中保底" : "") + "）。";
-      case "earth": return "大地 Lv." + me.earthLv + "：怪物接近防線 1/3 範圍內擊退大幅增強，命中擊退約 " + earthPushPx(me.earthLv, true, me) + " 距離並短暫定身（Boss 大幅減弱但仍會被推開），強震波推開周圍敵人並造成約 " + Math.round((0.16 + me.earthLv * 0.06) * 100) + "% 攻擊力，卡在防線門口也會被推離並打斷攻擊；較遠處擊退與震波永遠弱化，只有約 " + earthPushPx(me.earthLv, false, me) + " 距離的小幅擊退與弱震波" + (hasMeta(me, "earth", 8) ? "（局外 Lv.8 震波範圍 +40%，遠區仍弱化）" : "") + "。每隻怪物擊退冷卻 1.5 秒（多人共用），冷卻中只吃傷害不擊退。";
-      case "tide": return "潮汐 Lv." + me.tideLv + "：命中時水花往怪物身後傘狀濺射，扇形約 " + Math.round(tideHalfDeg(me.tideLv, me) * 2) + " 度、射程約 " + Math.round(tideRange(me.tideLv, me)) + "，對扇形內敵人造成約 " + Math.round((0.38 + me.tideLv * 0.09) * metaFactor(me, "tide") * 100) + "% 攻擊力（越遠越低），身前與角度外不受傷。";
-      case "holy": return "聖光 Lv." + me.holyLv + "：你擊殺怪物時回復共享防線 " + holyHealAmt(me.holyLv, me).toFixed(2).replace(/\.00$/, "") + " 點血量，不增加任何傷害。" +
-        (hasMeta(me, "holy", 4) ? "局外 Lv.4：殺 Boss 回血 10 倍。" : "") +
-        (hasMeta(me, "holy", 8) ? "局外 Lv.8：回血溢出轉護盾，護盾無上限。" : "") +
-        (hasMeta(me, "holy", 12) ? "局外 Lv.12：防線低於 35% 回血翻倍。" : "");
-      case "resonance": return "共鳴 Lv." + me.resonanceLv + "：命中額外造成防線最大生命 " +
-        metaPctText(resonancePct(me.resonanceLv) * metaFactor(me, "resonance") * 100) + "% 傷害，不設上限" +
-        (snap ? "（目前上限 " + snap.fenceMax + "，約 +" + Math.round(snap.fenceMax * resonancePct(me.resonanceLv) * metaFactor(me, "resonance")) + "）" : "") + "。" +
-        (hasMeta(me, "resonance", 4) ? "局外 Lv.4：滿血時共鳴傷害 +50%。" : "") +
-        (hasMeta(me, "resonance", 8) ? "局外 Lv.8：再加護盾值的 3%。" : "") +
-        (hasMeta(me, "resonance", 12) ? "局外 Lv.12：你擊殺使防線上限 +1（Boss +10）。" : "");
-      case "void": return "虛空 Lv." + me.voidLv + "：命中疊印記（最多 5 層、4 秒刷新），每層使怪物受到全隊傷害 +" +
-        metaPctText(voidPerStack(me.voidLv) * metaFactor(me, "void") * 100) + "%（滿層 +" +
-        metaPctText(voidPerStack(me.voidLv) * metaFactor(me, "void") * 500) + "%）。" +
-        (hasMeta(me, "void", 4) ? "局外 Lv.4：疊滿瞬間最大生命 5% 傷害（每隻一次）。" : "") +
-        (hasMeta(me, "void", 8) ? "局外 Lv.8：命中時小怪低於 " + Math.round(VOID_EXEC_SMALL[me.voidLv] * 100) + "% 直接斬殺。" : "") +
-        (hasMeta(me, "void", 12) ? "局外 Lv.12：Boss 低於 " + Math.round(VOID_EXEC_BOSS[me.voidLv] * 100) + "% 也斬殺。" : "");
-      case "gravity": return "重力 Lv." + me.gravityLv + "：命中 " + metaPctText(gravityChance(me) * 100) +
-        "% 機率召喚重力場 " + (hasMeta(me, "gravity", 8) ? "3.5" : "2.5") + " 秒，半徑約 " + GRAVITY_RADIUS[me.gravityLv] +
-        "，連續拉怪（全場至多 " + (hasMeta(me, "gravity", 8) ? 4 : 3) + " 個，滿了不召喚）。" +
-        (hasMeta(me, "gravity", 4) ? "局外 Lv.4：場內每 0.5 秒攻擊力 15% 傷害。" : "") +
-        (hasMeta(me, "gravity", 12) ? "局外 Lv.12：消失坍縮最大生命 3%＋攻擊力 200%。" : "");
-      case "bounce": return "彈跳 Lv." + me.bounceLv + "：" + (hasMeta(me, "bounce", 8) ? "左右最外側各一發" : "靠牆側最外側一發") +
-        "斜射彈跳彈，命中怪物彈射 " + bounceCountFor(me) + " 次，每次彈射後傷害" +
-        (hasMeta(me, "bounce", 4) ? " +15%" : "剩 85%") + "；撞牆反彈不耗次數，穿透優先、彈射後穿透重置。";
-      case "crit": return "目前暴擊率 " + Math.round(me.crit * 100) + "%（無上限）" + (hasMeta(me, "crit", 4) ? "（含局外 Lv.4 初始 +15%）" : "") + "，暴擊造成 " + critDamageMul(me).toFixed(2).replace(/0$/, "") + " 倍傷害並有專屬音效。" + (hasMeta(me, "crit", 8) ? "局外 Lv.8：每 1% 暴擊率使暴擊傷害 +0.3%（乘算）。" : "") + (hasMeta(me, "crit", 12) ? "局外 Lv.12：你造成的所有傷害都能暴擊（普攻、爆炸、閃電鏈、潮汐、大地震波、燃燒、毒傷、毒爆、爆燃等；只適用自己的傷害，不含隊友）。" : "");
+      case "atk": return "攻擊力 " + Math.round(me.atk);
+      case "rate": return "射速 " + (+me.fireRate).toFixed(1) + " 發/秒";
+      case "multi": return "同時直射 " + me.projectiles + " 發";
+      case "pierce": return "可穿透 " + me.pierce + " 隻";
+      case "boom": return "半徑約 " + (52 + me.boomLv * 16) + "，範圍傷害 " + Math.round((0.45 + me.boomLv * 0.13) * metaFactor(me, "boom") * 100) + "% 攻擊力";
+      case "frost": return "緩速 " + Math.round((1 - Math.max(0.38, 0.78 - me.frostLv * 0.09)) * 100) + "%，持續 " + ((1.1 + me.frostLv * 0.35) * metaFactor(me, "frost")).toFixed(1) + " 秒";
+      case "chain": return "跳擊 " + (me.chainLv + (hasMeta(me, "chain", 12) ? 2 : 0)) + " 隻，每跳 " + Math.round((0.4 + me.chainLv * 0.1) * metaFactor(me, "chain") * 100) + "% 攻擊力";
+      case "flame": return "燃燒最多 " + flameMaxStacks(me.flameLv) + " 層，每層 " + Math.round(flamePerStackPct(me.flameLv) * metaFactor(me, "flame") * 100) + "%/秒，爆燃 " + Math.round(flameCombustionPct(me.flameLv) * metaFactor(me, "flame") * (hasMeta(me, "flame", 4) ? 1.6 : 1) * 100) + "%";
+      case "poison": return "毒最多 " + (4 + me.poisonLv + (hasMeta(me, "poison", 8) ? 3 : 0)) + " 層，每層最大生命 " + metaPctText(poisonPerStackPct(me.poisonLv) * metaFactor(me, "poison") * 100) + "%/秒，毒爆 " + metaPctText(poisonBurstPct(me.poisonLv) * metaFactor(me, "poison") * 100) + "%";
+      case "gale": {
+        var gc = Math.max(0, Math.min(4, Math.floor(+me.galeHitCount || 0)));
+        return "彈速 +" + Math.round(me.galeLv * 9) + "%，額外射擊 " + Math.round(galeChance(me) * 100) + "%，保底計數 " + gc + "/4" + (gc >= 4 ? "（下一命中保底）" : "");
+      }
+      case "earth": return "近區擊退約 " + earthPushPx(me.earthLv, true, me) + "，遠區約 " + earthPushPx(me.earthLv, false, me) + "，震波 " + Math.round((0.16 + me.earthLv * 0.06) * 100) + "% 攻擊力";
+      case "tide": return "扇形約 " + Math.round(tideHalfDeg(me.tideLv, me) * 2) + " 度，射程約 " + Math.round(tideRange(me.tideLv, me)) + "，濺射 " + Math.round((0.38 + me.tideLv * 0.09) * metaFactor(me, "tide") * 100) + "% 攻擊力";
+      case "holy": return "每殺回復 " + holyHealAmt(me.holyLv, me).toFixed(2).replace(/\.00$/, "") + " 點";
+      case "resonance": return "命中額外最大生命 " + metaPctText(resonancePct(me.resonanceLv) * metaFactor(me, "resonance") * 100) + "%" +
+        (snap ? "（約 +" + Math.round(snap.fenceMax * resonancePct(me.resonanceLv) * metaFactor(me, "resonance")) + "）" : "");
+      case "void": return "每層全隊增傷 +" + metaPctText(voidPerStack(me.voidLv) * metaFactor(me, "void") * 100) + "%（滿層 +" + metaPctText(voidPerStack(me.voidLv) * metaFactor(me, "void") * 500) + "%）";
+      case "gravity": return "召喚機率 " + metaPctText(gravityChance(me) * 100) + "%，半徑約 " + GRAVITY_RADIUS[me.gravityLv] + "，持續 " + (hasMeta(me, "gravity", 8) ? "3.5" : "2.5") + " 秒，全場至多 " + (hasMeta(me, "gravity", 8) ? 4 : 3) + " 個";
+      case "bounce": return "彈射 " + bounceCountFor(me) + " 次，每次傷害" + (hasMeta(me, "bounce", 4) ? " +15%" : "剩 85%");
+      case "crit": return "暴擊率 " + Math.round(me.crit * 100) + "%，暴擊傷害 " + critDamageMul(me).toFixed(2).replace(/0$/, "") + " 倍";
       case "repair": {
         var rLv = me.repairLv || count, rCd = me.repairCd || 0;
-        return "緊急修復 Lv." + rLv + "：選到立刻修復一次，之後每 " + REPAIR_CD + " 秒自動修復共享防線 " + metaPctText(repairPct(rLv) * metaFactor(me, "repair")) + "% 血量。" +
-          (hasMeta(me, "repair", 4) ? "局外 Lv.4：每次觸發額外獲得修復量 25% 護盾。" : "") +
-          (hasMeta(me, "repair", 8) ? "局外 Lv.8：防線低於 35% 冷卻 2 倍速。" : "") +
-          (rCd > 0 ? "冷卻剩餘約 " + Math.ceil(rCd) + " 秒。"
-            : hasMeta(me, "repair", 12) ? "冷卻已完成，滿血也會繼續修復疊護盾（護盾無上限）。"
-            : "冷卻已完成，防線受傷時立即觸發（滿血保持就緒不浪費）。");
+        return "每 " + REPAIR_CD + " 秒修復 " + metaPctText(repairPct(rLv) * metaFactor(me, "repair")) + "%" +
+          (rCd > 0 ? "，冷卻剩 " + Math.ceil(rCd) + " 秒" : "，已就緒");
       }
-      case "armor": return "共享防線血量上限目前 " + (snap ? snap.fenceMax : "—") + (snap && snap.fenceShield ? "，護盾 " + Math.ceil(snap.fenceShield) : "") + "，已加固 " + count + " / 5 層（每層上限 +" + metaPctText(40 * metaFactor(me, "armor")) + "% 並修復增加的部分）。" +
-        (snap && snap.armorLivesMax ? "全隊保命剩餘 " + snap.armorLives + " / " + snap.armorLivesMax + " 次。" : "") +
-        (snap && snap.fenceInvuln > 0 ? "防線無敵中（剩 " + (+snap.fenceInvuln).toFixed(1) + " 秒）。" : "");
-      case "xp": return "經驗結晶 Lv." + count + "：你擊殺獲得的經驗值總加成 +" + Math.round((XP_BONUS[count] || 0) * metaFactor(me, "xp")) + "%（" + (me.xpMul || 1).toFixed(2) + " 倍），升等更快。";
+      case "armor": return "防線上限 " + (snap ? snap.fenceMax : "—") +
+        (snap && snap.fenceShield ? "，護盾 " + Math.ceil(snap.fenceShield) : "") +
+        (snap && snap.armorLivesMax ? "，保命剩 " + snap.armorLives + "/" + snap.armorLivesMax : "") +
+        (snap && snap.fenceInvuln > 0 ? "，無敵中 " + (+snap.fenceInvuln).toFixed(1) + " 秒" : "");
+      case "xp": return "經驗 +" + Math.round((XP_BONUS[count] || 0) * metaFactor(me, "xp")) + "%（" + (me.xpMul || 1).toFixed(2) + " 倍）";
       default: return "";
     }
+  }
+  function skillSpecialsHtml(id, me) {
+    var lv = metaLvOf(me, id), shorts = META_SHORT[id] || [];
+    return shorts.map(function (txt, idx) {
+      var need = (idx + 1) * 4, unlocked = lv >= need;
+      return '<span class="sp' + (unlocked ? "" : " locked") + '">' +
+        (unlocked ? "✓ " : "Lv." + need + " ") + esc(txt) + "</span>";
+    }).join("　");
   }
   function renderSkillBar(me) {
     var counts = (me && me.skillCounts) || {};
@@ -5132,7 +5151,7 @@
       "#" + skillDetailId + "#" + flashing +
       (me ? "#" + Math.round(me.atk) + "," + me.fireRate + "," + me.projectiles + "," + me.pierce + "," + me.boomLv + "," + me.frostLv + "," + me.chainLv + "," + (me.flameLv || 0) + "," + (me.poisonLv || 0) + "," + (me.galeLv || 0) + "," + (me.earthLv || 0) + "," + (me.tideLv || 0) + "," + (me.holyLv || 0) + "," + (me.resonanceLv || 0) + "," + (me.voidLv || 0) + "," + (me.gravityLv || 0) + "," + (me.bounceLv || 0) + "," + me.crit + "," + (snap ? snap.fenceMax : 0) +
         "," + (me.repairLv || 0) + "," + Math.ceil(me.repairCd || 0) + "," + (me.xpMul || 1) + ",sp" + gameSpeed +
-        ",al" + (snap ? (snap.armorLives || 0) : 0) + ",iv" + (snap ? Math.ceil(snap.fenceInvuln || 0) : 0) + ",g" + Math.max(0, Math.min(4, Math.floor(+(me.galeHitCount || 0)))) : "");
+        ",fs" + (snap ? Math.ceil(snap.fenceShield || 0) : 0) + ",al" + (snap ? (snap.armorLives || 0) : 0) + ",iv" + (snap ? Math.ceil(snap.fenceInvuln || 0) : 0) + ",g" + Math.max(0, Math.min(4, Math.floor(+(me.galeHitCount || 0)))) : "");
     if (hudCache.skills === sig) return;
     hudCache.skills = sig;
 
@@ -5181,15 +5200,8 @@
         '<span class="d-name">' + esc(ds.name) + "</span>" +
         '<button class="d-close" type="button" data-close-detail="1" aria-label="收起技能詳情">×</button></div>' +
         '<div class="d-chips"><span class="d-chip">' + drar.label + '</span><span class="d-chip count">已擁有 ×' + dn + '</span><span class="d-chip count">局外 Lv.' + metaLvOf(me, skillDetailId) + "</span></div>" +
-        '<div class="d-effect">' + esc(skillEffectText(skillDetailId, me, dn)) +
-          "<br>局外強化：" + esc(META_INFO[skillDetailId].effect(metaLvOf(me, skillDetailId))) +
-          (metaLvOf(me, skillDetailId) >= 4
-            ? "<br>已解鎖特殊：" + esc(META_INFO[skillDetailId].specials.filter(function (_, idx) {
-                return metaLvOf(me, skillDetailId) >= (idx + 1) * 4;
-              }).join("；"))
-            : "") +
-        "</div>" +
-        '<div class="d-hint">再點一次圖示即可收起</div>';
+        '<div class="d-effect">' + esc(skillEffectText(skillDetailId, me, dn)) + "</div>" +
+        '<div class="d-specials">' + skillSpecialsHtml(skillDetailId, me) + "</div>";
     } else {
       el.skillDetail.className = "skill-detail";
       el.skillDetail.innerHTML = "";
