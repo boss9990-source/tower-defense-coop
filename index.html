@@ -1098,8 +1098,8 @@
       desc: function (p) { var pct = 35 * metaFactor(p, "atk"); return "你的攻擊力 +" + pct.toFixed(pct % 1 ? 1 : 0) + "%（" + Math.round(p.atk) + " → " + Math.round(p.atk * (1 + pct / 100)) + "）"; },
       apply: function (p) { p.atk *= 1 + 0.35 * metaFactor(p, "atk"); } },
     { id: "rate", name: "連射裝置", icon: "bolt", color: "#ffd94d", weight: 10, max: 5,
-      desc: function (p) { var pct = 40 * metaFactor(p, "rate"); return "你的射速 +" + pct.toFixed(pct % 1 ? 1 : 0) + "%（每秒 " + (+p.fireRate).toFixed(1) + " → " + (p.fireRate * (1 + pct / 100)).toFixed(1) + " 發）"; },
-      apply: function (p) { p.fireRate *= 1 + 0.4 * metaFactor(p, "rate"); } },
+      desc: function (p) { var pct = 35 * metaFactor(p, "rate"); return "你的射速 +" + pct.toFixed(pct % 1 ? 1 : 0) + "%（每秒 " + (+p.fireRate).toFixed(1) + " → " + (p.fireRate * (1 + pct / 100)).toFixed(1) + " 發）"; },
+      apply: function (p) { p.fireRate *= 1 + 0.35 * metaFactor(p, "rate"); } },
     { id: "multi", name: "多重射擊", icon: "triple", color: "#7bf1c8", weight: 7, max: 5,
       desc: function (p) { return "你同時直射的子彈 +1，平行往前（目前 " + p.projectiles + " 發）"; },
       apply: function (p) { p.projectiles += 1; } },
@@ -1351,7 +1351,7 @@
     atk: { base: "提升你的攻擊力，子彈與各技能傷害都跟著變高，每層複利疊乘。",
       rows: ["攻擊力 +35%（累計約 ×1.35）", "再 +35%（累計約 ×1.82）", "再 +35%（累計約 ×2.46）", "再 +35%（累計約 ×3.32）", "再 +35%（累計約 ×4.48）"] },
     rate: { base: "提升射擊頻率，每秒射出更多輪子彈，每層複利疊乘（基礎射速每秒 2.6 發）。",
-      rows: ["射速 +40%，約每秒 3.6 發", "再 +40%，約每秒 5.1 發", "再 +40%，約每秒 7.1 發", "再 +40%，約每秒 10.0 發", "再 +40%，約每秒 14.0 發"] },
+      rows: ["射速 +35%，約每秒 3.5 發", "再 +35%，約每秒 4.7 發", "再 +35%，約每秒 6.4 發", "再 +35%，約每秒 8.6 發", "再 +35%，約每秒 11.7 發"] },
     multi: { base: "同時平行直射的子彈 +1 發，覆蓋更寬的彈道，命中靠站位。",
       rows: ["同時射 2 發", "同時射 3 發", "同時射 4 發", "同時射 5 發", "同時射 6 發"] },
     pierce: { base: "子彈命中後不消失，穿過敵人繼續往前打後面的怪物，每層多穿 1 隻。",
@@ -1377,11 +1377,11 @@
     gale: { base: "子彈飛行速度提升；命中計數每 5 次一循環，前 4 次命中中有機率從同欄位額外再射一發（觸發不影響計數），第 5 次命中必定額外射一發（保底）。多重、穿透的每次命中都計數，疾風額外彈命中不計數。",
       rows: ["彈速 +9%，前 4 次命中 10% 機率額外射一發，第 5 次保底", "彈速 +18%，前 4 次機率 15%，第 5 次保底", "彈速 +27%，前 4 次機率 20%，第 5 次保底", "彈速 +36%，前 4 次機率 25%，第 5 次保底", "彈速 +45%，前 4 次機率 30%，第 5 次保底"] },
     earth: { base: "怪物逼近防線 1/3 範圍內時，命中強力擊退並定身，震波推開周圍敵人，卡在門口也會被推離並打斷攻擊；較遠處只有小幅擊退與弱震波（Boss 擊退與定身大幅減弱）。每隻怪物被擊退後有 1.5 秒擊退冷卻（Boss 相同、多人裝備大地共用同一冷卻，不可輪流推），冷卻期間被大地命中只吃傷害，不擊退也不定身/打斷。局外 Lv.8 震波範圍 +40%，但遠區擊退與震波永遠弱化，不會變成近區強度。",
-      rows: ["近區擊退約 58 距離、定身 0.28 秒；震波半徑約 56，傷害攻擊力 22%",
-             "近區擊退約 84、定身 0.34 秒；震波半徑約 68，傷害 28%",
-             "近區擊退約 115、定身 0.40 秒；震波半徑約 80，傷害 34%",
-             "近區擊退約 150、定身 0.46 秒；震波半徑約 92，傷害 40%",
-             "近區擊退約 190、定身 0.52 秒；震波半徑約 104，傷害 46%"] },
+      rows: ["近區擊退約 49 距離、定身 0.28 秒；震波半徑約 56，傷害攻擊力 22%",
+             "近區擊退約 71、定身 0.34 秒；震波半徑約 68，傷害 28%",
+             "近區擊退約 97、定身 0.40 秒；震波半徑約 80，傷害 34%",
+             "近區擊退約 127、定身 0.46 秒；震波半徑約 92，傷害 40%",
+             "近區擊退約 160、定身 0.52 秒；震波半徑約 104，傷害 46%"] },
     tide: { base: "命中時水花往怪物身後傘狀扇形濺射，傷害後方敵人，越遠傷害越低（最遠約剩 55%）；身前與角度外不受傷。",
       rows: ["扇形約 102 度、射程約 113，濺射攻擊力 47%", "扇形約 110 度、射程約 131，濺射 56%", "扇形約 118 度、射程約 149，濺射 65%", "扇形約 126 度、射程約 167，濺射 74%", "扇形約 134 度、射程約 185，濺射 83%"] },
     holy: { base: "你擊殺怪物時回復共享防線血量（每殺回復量依局內等級，見下表），不增加傷害。局外 Lv.4 擊殺 Boss 回血 10 倍；Lv.8 回血溢出全數轉護盾，護盾無上限、可無限疊加；Lv.12 防線生命低於 35% 時回血翻倍。",
@@ -2307,7 +2307,7 @@
           '<div class="status-line" id="saveStatus"></div>' +
         "</div>" +
         '<div class="stack"><button class="big-btn" id="btnMetaBack" type="button">返回首頁</button></div>' +
-        '<div class="version-line" style="text-align:center">v2026-12-28.2 · 技能詳情精簡</div>' +
+        '<div class="version-line" style="text-align:center">v2026-12-28.3 · 射速與大地微調</div>' +
       "</div>"
     );
     el.screen.scrollTop = oldScroll;
@@ -2766,7 +2766,7 @@
         '<div class="meta-group-title">成就</div>' +
         '<div class="ach-list">' + achHtml + "</div>" +
         '<div class="stack"><button class="big-btn" id="btnRecordsBack" type="button">返回首頁</button></div>' +
-        '<div class="version-line" style="text-align:center">v2026-12-28.2 · 技能詳情精簡</div>' +
+        '<div class="version-line" style="text-align:center">v2026-12-28.3 · 射速與大地微調</div>' +
       "</div>"
     );
     $("btnRecordsBack").addEventListener("click", function () {
@@ -2822,7 +2822,7 @@
           '<div class="row"><span class="dot">5</span><span>每局依到達波數獲得<b>錢錢</b>，普通通關 800、精英 1400、噩夢 2400。用錢錢在「技能卡強化」把 21 張卡升到 Lv.15（首頁、大廳、結算畫面都能開）；每升 4 級解鎖特殊強化，任何卡升級也會增加普攻攻擊力。</span></div>' +
           '<div class="row"><span class="dot">6</span><span><b>難度與無盡</b>：普通通關解鎖精英、精英通關解鎖噩夢，房主在大廳選難度。通關 10 波後可選<b>進入無盡</b>，第 11 波起怪物持續變強、每 4 波 Boss，看全隊能守到第幾波；無盡每守滿一波 +120 錢錢（依難度倍率），結束時一次結算。</span></div>' +
         "</div>" +
-        '<div class="version-line">v2026-12-28.2 · 技能詳情精簡</div>' +
+        '<div class="version-line">v2026-12-28.3 · 射速與大地微調</div>' +
       "</div>"
     );
     Array.prototype.forEach.call(document.querySelectorAll("#equipGrid .equip-card"), function (card) {
@@ -4418,13 +4418,14 @@
   var EARTH_KB_CD = 1.5; // 每隻怪物的大地擊退冷卻秒數（全域共用）
   var EARTH_KNOCK_DECAY = 320;
   var EARTH_ZONE_Y = FENCE_Y * 2 / 3; // 近防線 1/3 區界線（約 y=397）
-  var EARTH_FAR_SCALE = 0.35; // 遠區擊退推力/立即位移/定身弱化倍率（震波範圍 60%、震波傷害 55% 另計不變）
+  var EARTH_KNOCK_SCALE = 0.91; // 平衡微調 v2026-12-28.3：近區總推開 Lv.5 約 190→160（推力與立即位移同乘，定身/冷卻/震波不變）
+  var EARTH_FAR_SCALE = 0.30; // 遠區擊退推力/立即位移/定身弱化倍率（震波範圍 60%、震波傷害 55% 另計不變）
   function earthNearZoneY(y, r) { return y + (r || 0) >= EARTH_ZONE_Y; }
   function earthPushPx(lv, near, owner) { // 直接命中的總推開距離（立即位移 + 速度衰減位移）估計
     var scale = near === false ? EARTH_FAR_SCALE : 1;
     var factor = owner ? metaFactor(owner, "earth") : 1;
-    var v = (130 + lv * 38) * scale * factor;
-    return Math.round((10 + lv * 4) * scale * factor + v * v / (2 * EARTH_KNOCK_DECAY));
+    var v = (130 + lv * 38) * EARTH_KNOCK_SCALE * scale * factor;
+    return Math.round((10 + lv * 4) * EARTH_KNOCK_SCALE * scale * factor + v * v / (2 * EARTH_KNOCK_DECAY));
   }
   function applyEarthKnock(e, owner, direct) {
     if (e.dead || S.time < (e.earthKbUntil || 0)) return;
@@ -4433,8 +4434,8 @@
     var near = earthNearZoneY(e.y, e.r);
     e.earthKbUntil = S.time + EARTH_KB_CD;
     var factor = metaFactor(owner, "earth");
-    var power = (direct ? 130 + lv * 38 : 80 + lv * 22) * factor;
-    var shove = (direct ? 10 + lv * 4 : 5 + lv * 2) * factor;
+    var power = (direct ? 130 + lv * 38 : 80 + lv * 22) * EARTH_KNOCK_SCALE * factor;
+    var shove = (direct ? 10 + lv * 4 : 5 + lv * 2) * EARTH_KNOCK_SCALE * factor;
     var stun = direct ? 0.22 + lv * 0.06 : 0.12 + lv * 0.03;
     if (!near) { power *= EARTH_FAR_SCALE; shove *= EARTH_FAR_SCALE; stun *= EARTH_FAR_SCALE; }
     if (boss) {
