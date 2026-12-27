@@ -1097,7 +1097,7 @@
       desc: function (p) { var lv = p.flameLv + 1; return "命中疊加燃燒（最多 " + flameMaxStacks(lv) + " 層、重複命中刷新），每層每秒造成攻擊力 " + Math.round(flamePerStackPct(lv) * metaFactor(p, "flame") * 100) + "% 傷害；燃燒中的怪物死亡時爆燃，對周圍造成攻擊力 " + Math.round(flameCombustionPct(lv) * metaFactor(p, "flame") * 100) + "% 傷害並點燃牠們 " + (hasMeta(p, "flame", 4) ? 3 : 2) + " 層，清群連鎖" + (p.flameLv > 0 ? "（目前 Lv." + p.flameLv + "）" : ""); },
       apply: function (p) { p.flameLv += 1; } },
     { id: "poison", name: "劇毒彈頭", icon: "skull", color: "#a3e635", weight: 6, max: 5, element: true, short: "最大生命%毒傷＋疊滿毒爆",
-      desc: function (p) { var lv = p.poisonLv + 1; return "命中疊毒（最多 " + (4 + lv + (hasMeta(p, "poison", 8) ? 3 : 0)) + " 層），每層每秒造成怪物最大生命 " + metaPctText(poisonPerStackPct(lv) * metaFactor(p, "poison") * 100) + "% 傷害（Boss 有上限），專溶高血量怪物；疊滿觸發毒爆，造成最大生命 " + metaPctText(poisonBurstPct(lv) * metaFactor(p, "poison") * 100) + "% 傷害並濺射周圍，毒層減半" + (p.poisonLv > 0 ? "（目前 Lv." + p.poisonLv + "）" : ""); },
+      desc: function (p) { var lv = p.poisonLv + 1; return "命中疊毒（最多 " + (4 + lv + (hasMeta(p, "poison", 8) ? 3 : 0)) + " 層），每層每秒造成怪物最大生命 " + metaPctText(poisonPerStackPct(lv) * metaFactor(p, "poison") * 100) + "% 傷害（無上限，Boss 同百分比），專溶高血量怪物；疊滿觸發毒爆，造成最大生命 " + metaPctText(poisonBurstPct(lv) * metaFactor(p, "poison") * 100) + "% 傷害並濺射周圍，毒層減半" + (p.poisonLv > 0 ? "（目前 Lv." + p.poisonLv + "）" : ""); },
       apply: function (p) { p.poisonLv += 1; } },
     { id: "gale", name: "疾風彈頭", icon: "wind", color: "#2dd4bf", weight: 7, max: 5, element: true, short: "彈速＋保底連射",
       desc: function (p) { return p.galeLv === 0 ? "子彈更快；每 5 次命中保底額外射一發，前 4 次有機率額外射擊" : "子彈更快、額外射擊機率提升，保底計數不重置（目前 Lv." + p.galeLv + "）"; },
@@ -1264,7 +1264,7 @@
       specials: ["閃電可回跳已跳過的怪物（同一隻最多跳 2 次）", "最後一跳引發小爆炸，造成 40% 攻擊力範圍傷害", "閃電鏈跳擊次數 +2"] },
     flame: { per: "燃燒每層每秒傷害與爆燃傷害 +2.5%",
       effect: function (lv) { return "燃燒每層傷害與爆燃傷害 +" + metaPctText((metaFactorForLv(lv) - 1) * 100) + "%"; },
-      specials: ["燃燒怪死亡爆燃強化：爆燃傷害 +60%、範圍 +40%，並點燃周圍怪物 3 層燃燒", "點燃時火勢蔓延至附近一隻怪物，附帶 1 層燃燒", "燃燒每持續 1 秒傷害 +15%，最多 +60%"] },
+      specials: ["燃燒怪死亡爆燃強化：爆燃傷害 +60%、範圍 +40%，並點燃周圍怪物 3 層燃燒", "點燃時火勢蔓延至附近一隻怪物，附帶 1 層燃燒", "燃燒每持續 1 秒傷害 +15%，無上限累計（燃燒中斷後重新計算）"] },
     poison: { per: "劇毒每層毒傷與毒爆傷害 +2.5%",
       effect: function (lv) { return "劇毒每層傷害與毒爆傷害 +" + metaPctText((metaFactorForLv(lv) - 1) * 100) + "%"; },
       specials: ["中毒怪物死亡時，將一半毒層傳染給周圍怪物", "劇毒可疊層數上限 +3（更容易疊滿觸發毒爆）", "每次毒傷 25% 機率造成雙倍傷害"] },
@@ -1298,7 +1298,7 @@
      atk +35%/層複利、rate +40%/層複利（基礎射速 2.6 發/秒）、
      boom 半徑 52+16lv／傷害 45+13lv%、frost 緩速 1-max(.38,.78-.09lv)／持續 1.1+.35lv 秒、
      chain 跳 lv 隻／每跳 40+10lv%、flame 上限 3+lv 層／每層 11+4lv%／爆燃 35+10lv%、持續 2.5+.3lv 秒、
-     poison 上限 4+lv 層／每層最大生命 .30+.10lv%／毒爆 1.6+.7lv%、持續 3 秒、
+     poison 層數上限 4+lv 層／每層最大生命 .35+.05lv%／毒爆 1.4+.4lv%（無攻擊力上限、Boss 同百分比）、持續 3 秒、
      gale 彈速 +9lv%／前 4 次命中額外射擊 5+5lv%＋第 5 次命中保底、earth 近區擊退 earthPushPx／定身 .22+.06lv 秒／震波半徑 44+12lv・傷害 16+6lv%、tide 扇形 2×(47+4lv) 度／射程 95+18lv／濺射 38+9lv%、holy 每殺 lv+1 點、
      crit +18%/層上限 90%（初始 5%）、repair 每 20 秒回 REPAIR_PCT、armor 上限 +40%/層複利、xp XP_BONUS。 */
   var SKILL_GUIDE = {
@@ -1322,12 +1322,12 @@
              "最多 6 層，每層 23%/秒（滿層 138%/秒），持續 3.4 秒；爆燃 65%",
              "最多 7 層，每層 27%/秒（滿層 189%/秒），持續 3.7 秒；爆燃 75%",
              "最多 8 層，每層 31%/秒（滿層 248%/秒），持續 4.0 秒；爆燃 85%"] },
-    poison: { base: "命中疊毒，按怪物最大生命百分比持續掉血，專溶高血量怪物與 Boss（每層有攻擊力上限，Boss 上限更嚴）；疊滿觸發毒爆，毒層減半。",
-      rows: ["毒最多 5 層，每層每秒最大生命 0.4%，持續 3 秒；疊滿毒爆最大生命 2.3%，並濺射周圍一半傷害",
-             "最多 6 層，每層 0.5%/秒；毒爆 3.0%",
-             "最多 7 層，每層 0.6%/秒；毒爆 3.7%",
-             "最多 8 層，每層 0.7%/秒；毒爆 4.4%",
-             "最多 9 層，每層 0.8%/秒；毒爆 5.1%"] },
+    poison: { base: "命中疊毒，按怪物最大生命百分比持續掉血，專溶高血量怪物與 Boss（完全吃百分比、無攻擊力上限，Boss 與一般怪同百分比）；疊滿觸發毒爆，毒層減半。",
+      rows: ["毒最多 5 層，每層每秒最大生命 0.40%，持續 3 秒；疊滿毒爆最大生命 1.8%，並濺射周圍一半傷害",
+             "最多 6 層，每層 0.45%/秒；毒爆 2.2%",
+             "最多 7 層，每層 0.50%/秒；毒爆 2.6%",
+             "最多 8 層，每層 0.55%/秒；毒爆 3.0%",
+             "最多 9 層，每層 0.60%/秒；毒爆 3.4%"] },
     gale: { base: "子彈飛行速度提升；命中計數每 5 次一循環，前 4 次命中中有機率從同欄位額外再射一發（觸發不影響計數），第 5 次命中必定額外射一發（保底）。多重、穿透的每次命中都計數，疾風額外彈命中不計數。",
       rows: ["彈速 +9%，前 4 次命中 10% 機率額外射一發，第 5 次保底", "彈速 +18%，前 4 次機率 15%，第 5 次保底", "彈速 +27%，前 4 次機率 20%，第 5 次保底", "彈速 +36%，前 4 次機率 25%，第 5 次保底", "彈速 +45%，前 4 次機率 30%，第 5 次保底"] },
     earth: { base: "怪物逼近防線 1/3 範圍內時，命中強力擊退並定身，震波推開周圍敵人，卡在門口也會被推離並打斷攻擊；較遠處只有小幅擊退與弱震波（Boss 擊退與定身大幅減弱）。每隻怪物被擊退後有 1.5 秒擊退冷卻（Boss 相同、多人裝備大地共用同一冷卻，不可輪流推），冷卻期間被大地命中只吃傷害，不擊退也不定身/打斷。局外 Lv.8 震波範圍 +40%，但遠區擊退與震波永遠弱化，不會變成近區強度。",
@@ -2098,7 +2098,7 @@
           '<div class="status-line" id="saveStatus"></div>' +
         "</div>" +
         '<div class="stack"><button class="big-btn" id="btnMetaBack" type="button">返回首頁</button></div>' +
-        '<div class="version-line" style="text-align:center">v2026-12-27.1 · 大地遠區推力 35%／多人經驗分享</div>' +
+        '<div class="version-line" style="text-align:center">v2026-12-27.2 · 劇毒無上限／燃燒遞增無上限</div>' +
       "</div>"
     );
     el.screen.scrollTop = oldScroll;
@@ -2567,7 +2567,7 @@
           '<div class="row"><span class="dot">5</span><span>每局依到達波數獲得<b>錢錢</b>，普通通關 800、精英 1400、噩夢 2400。用錢錢在「技能卡強化」把 21 張卡升到 Lv.15（首頁、大廳、結算畫面都能開）；每升 4 級解鎖特殊強化，任何卡升級也會增加普攻攻擊力。</span></div>' +
           '<div class="row"><span class="dot">6</span><span><b>難度與無盡</b>：普通通關解鎖精英、精英通關解鎖噩夢，房主在大廳選難度。通關 10 波後可選<b>進入無盡</b>，第 11 波起怪物持續變強、每 4 波 Boss，看全隊能守到第幾波；無盡每守滿一波 +120 錢錢（依難度倍率），結束時一次結算。</span></div>' +
         "</div>" +
-        '<div class="version-line">v2026-12-27.1 · 大地遠區推力 35%／多人經驗分享</div>' +
+        '<div class="version-line">v2026-12-27.2 · 劇毒無上限／燃燒遞增無上限</div>' +
       "</div>"
     );
     Array.prototype.forEach.call(document.querySelectorAll("#equipGrid .equip-card"), function (card) {
@@ -3514,7 +3514,7 @@
         (S.endless ? 1 + (S.wave - MAX_WAVE) * 0.03 : 1),
       atkCd: rand(0.2, 0.7), flash: 0, slowUntil: 0, slowLv: 0,
       burnUntil: 0, burnDps: 0, burnOwner: 0, burnAcc: 0, burnStacks: 0, burnMax: 0,
-      poisonStacks: 0, poisonMax: 0, poisonUntil: 0, poisonPct: 0, poisonCap: 0,
+      poisonStacks: 0, poisonMax: 0, poisonUntil: 0, poisonPct: 0,
       poisonOwner: 0, poisonAcc: 0, poisonBurstCdUntil: 0,
       seed: Math.random() * 100, knock: 0, stunUntil: 0, earthKbUntil: 0, dead: false,
       frozenUntil: 0, vulnUntil: 0, burnAge: 0, lastAtkOwner: 0, atkCombo: 0,
@@ -3771,7 +3771,8 @@
   /* 烈焰：燃燒可疊層（重複命中疊加並刷新持續時間），每層每秒吃攻擊力百分比；
      燃燒中的怪物死亡時爆燃：範圍傷害＋點燃周圍怪物，爆燃殺死的燃燒怪
      會再爆燃，形成清群連鎖（與爆炸的瞬間範圍區隔：烈焰要先點燃、靠死亡連鎖）。
-     局外 Lv.4 爆燃強化、Lv.8 點燃蔓延 1 層、Lv.12 燃燒遞增。 */
+     局外 Lv.4 爆燃強化、Lv.8 點燃蔓延 1 層、Lv.12 燃燒每持續 1 秒傷害 +15% 無上限累計
+     （v2026-12-27.2 移除 +60% 上限；燃燒中斷 burnAge 重置，刷新持續 age 繼續累計）。 */
   function flameMaxStacks(lv) { return 3 + lv; }                    // Lv.1 最多 4 層 → Lv.5 最多 8 層
   function flamePerStackPct(lv) { return 0.11 + lv * 0.04; }       // 每層每秒：攻擊力 15% → 31%
   function burnDurationFor(lv) { return 2.5 + lv * 0.3; }           // 2.8 → 4.0 秒，命中刷新
@@ -3802,23 +3803,22 @@
       if (!other.dead) applyBurn(other, owner, meta4 ? 3 : 2); // 爆燃點燃周圍，連鎖的火種
     });
   }
-  /* 劇毒：毒傷按怪物最大生命百分比（打坦/Boss/無盡高波），但每層有攻擊力上限，
-     Boss 上限更嚴，避免百分比直接溶掉 Boss；疊滿層觸發毒爆（百分比傷害＋濺射，
-     毒層減半，同一隻 1.2 秒冷卻）。局外 Lv.4 死亡傳染、Lv.8 上限 +3、Lv.12 毒傷機率雙倍。 */
+  /* 劇毒：毒傷完全按怪物最大生命百分比（打坦/Boss/無盡高波），無攻擊力上限，
+     Boss 與一般怪同百分比（v2026-12-27.2 使用者定案中間版數值）；疊滿層觸發毒爆
+     （百分比傷害＋濺射一半，毒層減半，同一隻 1.2 秒冷卻）。
+     局外 Lv.4 死亡傳染、Lv.8 層數上限 +3、Lv.12 毒傷 25% 機率雙倍。 */
   function poisonMaxStacks(owner) { return 4 + owner.poisonLv + (hasMeta(owner, "poison", 8) ? 3 : 0); }
-  function poisonPerStackPct(lv) { return 0.0030 + lv * 0.0010; }   // 每層每秒：最大生命 0.40% → 0.80%
-  function poisonBurstPct(lv) { return 0.016 + lv * 0.007; }        // 毒爆：最大生命 2.3% → 5.1%
+  function poisonPerStackPct(lv) { return 0.0035 + lv * 0.0005; }   // 每層每秒：最大生命 0.40% → 0.60%（無上限）
+  function poisonBurstPct(lv) { return 0.014 + lv * 0.004; }        // 毒爆：最大生命 1.8% → 3.4%（無上限）
   function applyPoison(e, owner, stacks, canBurst) {
     if (!e || e.dead || !owner || !(owner.poisonLv > 0)) return;
     var active = S.time < e.poisonUntil && e.poisonStacks > 0;
-    if (!active) { e.poisonStacks = 0; e.poisonMax = 0; e.poisonPct = 0; e.poisonCap = 0; e.poisonAcc = 0; }
+    if (!active) { e.poisonStacks = 0; e.poisonMax = 0; e.poisonPct = 0; e.poisonAcc = 0; }
     var before = e.poisonStacks;
     e.poisonMax = Math.max(e.poisonMax || 0, poisonMaxStacks(owner));
     e.poisonStacks = Math.min(e.poisonMax, e.poisonStacks + stacks);
     var pct = poisonPerStackPct(owner.poisonLv) * metaFactor(owner, "poison");
-    var cap = owner.atk * (e.type === "boss" ? 0.14 + owner.poisonLv * 0.035 : 0.30 + owner.poisonLv * 0.06) *
-      metaFactor(owner, "poison"); // 每層每秒上限（攻擊力倍率），Boss 更嚴
-    if (pct >= e.poisonPct) { e.poisonPct = pct; e.poisonCap = cap; e.poisonOwner = owner.id; }
+    if (pct >= e.poisonPct) { e.poisonPct = pct; e.poisonOwner = owner.id; }
     e.poisonUntil = S.time + 3;
     if (canBurst && before < e.poisonMax && e.poisonStacks >= e.poisonMax &&
         S.time >= (e.poisonBurstCdUntil || 0)) poisonBurst(e, owner);
@@ -3826,10 +3826,7 @@
   function poisonBurst(e, owner) {
     e.poisonBurstCdUntil = S.time + 1.2;
     e.poisonStacks = Math.floor(e.poisonStacks / 2); // 毒爆後毒層減半，重新疊滿再爆
-    var dmg = Math.min(
-      e.maxHp * poisonBurstPct(owner.poisonLv) * metaFactor(owner, "poison"),
-      owner.atk * (e.type === "boss" ? 1.0 + owner.poisonLv * 0.45 : 2.0 + owner.poisonLv * 0.8) *
-        metaFactor(owner, "poison"));
+    var dmg = e.maxHp * poisonBurstPct(owner.poisonLv) * metaFactor(owner, "poison"); // 無上限，Boss 同百分比
     pushFx({ k: "ring", x: e.x, y: e.y, maxR: 74, color: "#a3e635" });
     pushFx({ k: "burst", x: e.x, y: e.y, color: "#bef264", n: 18 });
     pushFx({ k: "floater", x: e.x, y: e.y - e.r - 18, text: "毒爆！", color: "#bef264", size: 16 });
@@ -4565,7 +4562,7 @@
             en.burnAcc -= 0.5;
             var burnOwner = simPlayer(en.burnOwner);
             var burnRamp = burnOwner && hasMeta(burnOwner, "flame", 12)
-              ? 1 + Math.min(0.60, Math.floor(en.burnAge || 0) * 0.15) : 1;
+              ? 1 + Math.floor(en.burnAge || 0) * 0.15 : 1; // 無上限累計
             damageEnemy(en, en.burnStacks * en.burnDps * burnRamp * 0.5, burnOwner,
               { noCrit: true, noKnock: true, quiet: true, source: "burn" });
           }
@@ -4580,7 +4577,7 @@
             en.poisonAcc -= 0.5;
             var poisonOwner = simPlayer(en.poisonOwner);
             var poisonMul = poisonOwner && hasMeta(poisonOwner, "poison", 12) && Math.random() < 0.25 ? 2 : 1;
-            var poisonPerStack = Math.min(en.maxHp * en.poisonPct, en.poisonCap); // 最大生命%，每層有上限
+            var poisonPerStack = en.maxHp * en.poisonPct; // 最大生命%，無上限
             damageEnemy(en, en.poisonStacks * poisonPerStack * poisonMul * 0.5, poisonOwner,
               { noCrit: true, noKnock: true, quiet: true, source: "poison" });
           }
@@ -4827,7 +4824,7 @@
       case "frost": return "冰霜 Lv." + me.frostLv + "：命中緩速怪物約 " + Math.round((1 - Math.max(0.38, 0.78 - me.frostLv * 0.09)) * 100) + "%，持續約 " + ((1.1 + me.frostLv * 0.35) * metaFactor(me, "frost")).toFixed(1) + " 秒。";
       case "chain": return "閃電鏈 Lv." + me.chainLv + "：命中必定放出閃電，跳擊附近最多 " + (me.chainLv + (hasMeta(me, "chain", 12) ? 2 : 0)) + " 隻怪物，每跳造成約 " + Math.round((0.4 + me.chainLv * 0.1) * metaFactor(me, "chain") * 100) + "% 攻擊力的傷害。";
       case "flame": return "烈焰 Lv." + me.flameLv + "：命中疊 1 層燃燒（最多 " + flameMaxStacks(me.flameLv) + " 層、重複命中刷新 " + burnDurationFor(me.flameLv).toFixed(1) + " 秒），每層每秒造成攻擊力 " + Math.round(flamePerStackPct(me.flameLv) * metaFactor(me, "flame") * 100) + "% 傷害；燃燒中的怪物死亡時爆燃，對周圍造成攻擊力 " + Math.round(flameCombustionPct(me.flameLv) * metaFactor(me, "flame") * (hasMeta(me, "flame", 4) ? 1.6 : 1) * 100) + "% 傷害並點燃牠們 " + (hasMeta(me, "flame", 4) ? 3 : 2) + " 層，可連鎖清群。";
-      case "poison": return "劇毒 Lv." + me.poisonLv + "：命中疊 1 層毒（最多 " + (4 + me.poisonLv + (hasMeta(me, "poison", 8) ? 3 : 0)) + " 層、持續 3 秒可刷新），每層每秒造成怪物最大生命 " + metaPctText(poisonPerStackPct(me.poisonLv) * metaFactor(me, "poison") * 100) + "% 傷害（Boss 有上限）；疊滿觸發毒爆，造成最大生命 " + metaPctText(poisonBurstPct(me.poisonLv) * metaFactor(me, "poison") * 100) + "% 傷害並濺射周圍一半，毒層減半。";
+      case "poison": return "劇毒 Lv." + me.poisonLv + "：命中疊 1 層毒（最多 " + (4 + me.poisonLv + (hasMeta(me, "poison", 8) ? 3 : 0)) + " 層、持續 3 秒可刷新），每層每秒造成怪物最大生命 " + metaPctText(poisonPerStackPct(me.poisonLv) * metaFactor(me, "poison") * 100) + "% 傷害（無上限，Boss 同百分比）；疊滿觸發毒爆，造成最大生命 " + metaPctText(poisonBurstPct(me.poisonLv) * metaFactor(me, "poison") * 100) + "% 傷害並濺射周圍一半，毒層減半。";
       case "gale": return "疾風 Lv." + me.galeLv + "：彈速 +" + Math.round(me.galeLv * 9) + "%，前 4 次命中 " + Math.round(galeChance(me) * 100) + "% 機率額外射一發，第 5 次保底（目前計數 " + Math.max(0, Math.min(4, Math.floor(+me.galeHitCount || 0))) + "/4" + ((+me.galeHitCount || 0) >= 4 ? "，下一命中保底" : "") + "）。";
       case "earth": return "大地 Lv." + me.earthLv + "：怪物接近防線 1/3 範圍內擊退大幅增強，命中擊退約 " + earthPushPx(me.earthLv, true, me) + " 距離並短暫定身（Boss 大幅減弱但仍會被推開），強震波推開周圍敵人並造成約 " + Math.round((0.16 + me.earthLv * 0.06) * 100) + "% 攻擊力，卡在防線門口也會被推離並打斷攻擊；較遠處擊退與震波永遠弱化，只有約 " + earthPushPx(me.earthLv, false, me) + " 距離的小幅擊退與弱震波" + (hasMeta(me, "earth", 8) ? "（局外 Lv.8 震波範圍 +40%，遠區仍弱化）" : "") + "。每隻怪物擊退冷卻 1.5 秒（多人共用），冷卻中只吃傷害不擊退。";
       case "tide": return "潮汐 Lv." + me.tideLv + "：命中時水花往怪物身後傘狀濺射，扇形約 " + Math.round(tideHalfDeg(me.tideLv, me) * 2) + " 度、射程約 " + Math.round(tideRange(me.tideLv, me)) + "，對扇形內敵人造成約 " + Math.round((0.38 + me.tideLv * 0.09) * metaFactor(me, "tide") * 100) + "% 攻擊力（越遠越低），身前與角度外不受傷。";
