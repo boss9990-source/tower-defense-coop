@@ -1078,7 +1078,8 @@
   var GRAVITY_CHANCE = [0, 0.06, 0.08, 0.10, 0.12, 0.15];    // 命中召喚重力場機率
   var GRAVITY_RADIUS = [0, 78, 86, 94, 102, 110];            // 重力場半徑
   var GRAVITY_PULL = [0, 55, 65, 75, 85, 95];                // 連續拉怪速度（距離/秒）
-  var BOUNCE_COUNT = [0, 1, 2, 3, 4, 5];                     // 命中怪物彈射次數
+  var BOUNCE_COUNT = [0, 1, 2, 3, 4, 5];                     // 彈射次數（撞牆與命中共用）
+  var BOUNCE_TOP_Y = 24;                                     // 局外 Lv.4 上邊界反彈牆
   function resonancePct(lv) { return RESONANCE_PCT[Math.max(0, Math.min(5, lv))] || 0; }
   function voidPerStack(lv) { return VOID_PER_STACK[Math.max(0, Math.min(5, lv))] || 0; }
   function gravityChance(owner) {
@@ -1165,9 +1166,9 @@
     { id: "bounce", name: "彈跳彈頭", icon: "bounce", color: "#34d399", weight: 7, max: 5, element: true, short: "最外側一發鋸齒彈射",
       desc: function (p) { var lv = p.bounceLv + 1;
         return (hasMeta(p, "bounce", 8) ? "左右最外側各一發" : "靠牆側最外側一發") +
-          "改為斜射彈跳彈：撞牆反彈不耗次數，命中怪物左右反向繼續往上彈射 " +
-          (BOUNCE_COUNT[lv] + (hasMeta(p, "bounce", 12) ? 2 : 0)) + " 次，每次彈射後傷害" +
-          (hasMeta(p, "bounce", 4) ? " +15%" : "剩 85%") + "；穿透優先，穿透用完下一次命中才彈射" +
+          "改為彈跳彈，自動瞄準近牆最低點發射：撞牆與命中怪物都消耗彈射次數，共用 " +
+          (BOUNCE_COUNT[lv] + (hasMeta(p, "bounce", 12) ? 2 : 0)) + " 次，命中左右反向彈射、不適用穿透，傷害不衰減" +
+          (hasMeta(p, "bounce", 4) ? "；上下牆也可反彈" : "") +
           (p.bounceLv > 0 ? "（目前 Lv." + p.bounceLv + "）" : ""); },
       apply: function (p) { p.bounceLv += 1; } },
     { id: "crit", name: "致命瞄準", icon: "target", color: "#ff8fb3", weight: 8, max: 5,
@@ -1313,7 +1314,7 @@
       specials: ["場內怪物每 0.5 秒受到你攻擊力 15% 傷害（重疊場不疊加，傷害歸屬召喚者）", "重力場上限增加到 4 個（全場共用，任一已選重力的玩家有 Lv.8 即生效），你召喚的場持續時間 +1 秒", "重力場消失時坍縮，對場內怪物造成最大生命 3%＋你的攻擊力 200% 傷害（無定身）"] },
     bounce: { per: "彈跳彈傷害 +2.5%",
       effect: function (lv) { return "彈跳彈傷害 +" + metaPctText((metaFactorForLv(lv) - 1) * 100) + "%"; },
-      specials: ["每次彈射後傷害不衰減，反而 +15%（越彈越痛）", "左右最外側各一發彈跳彈，分別往兩側牆斜射（只有一發子彈時維持一發）", "彈射次數 +2"] }
+      specials: ["解鎖上下牆反彈：上邊界與防線也變成反彈牆，垂直方向反轉（同樣消耗彈射次數）", "左右最外側各一發彈跳彈，分別瞄準左右牆最低點（只有一發子彈時維持一發）", "彈射次數 +2"] }
   };
   /* 局內詳情特殊強化短句（精簡版，與 META_INFO.specials 長句對應；長句只留強化頁） */
   var META_SHORT = {
@@ -1337,7 +1338,7 @@
     resonance: ["滿血傷害+50%", "加護盾值3%", "擊殺上限+1"],
     void: ["疊滿爆5%", "斬殺小怪", "斬殺Boss"],
     gravity: ["場內持續傷害", "場上限4個", "消失坍縮"],
-    bounce: ["彈射傷害+15%", "左右各一發", "彈射+2"]
+    bounce: ["上下牆反彈", "左右各一發", "彈射+2"]
   };
   /* 技能卡詳細說明：基礎效果一句話機制＋局內 Lv.1-5 每層數值。
      數值為局內基礎值（未含局外強化加成），與戰鬥 code 公式逐項對齊：
@@ -1400,8 +1401,8 @@
              "機率 10%，半徑約 94，拉速約 75/秒",
              "機率 12%，半徑約 102，拉速約 85/秒",
              "機率 15%，半徑約 110，拉速約 95/秒"] },
-    bounce: { base: "只有一發子彈適用：多重平行彈中靠牆側最外側那發改為往近牆斜射約 35 度的彈跳彈，其他平行彈維持直射；只有一發時該發即彈跳彈。撞牆反彈不消耗次數；命中怪物左右反向、繼續往上鋸齒彈射，每次彈射後傷害剩 85%，次數用完後下一次命中消失。穿透優先：先消耗穿透直穿，穿透用完下一次命中才彈射，彈射後穿透次數重置。疾風額外彈不是彈跳彈。局外 Lv.4 彈射後傷害改為 +15%；Lv.8 左右最外側各一發；Lv.12 彈射次數 +2。",
-      rows: ["彈跳彈命中怪物可彈射 1 次，彈射後傷害剩 85%", "可彈射 2 次", "可彈射 3 次", "可彈射 4 次", "可彈射 5 次"] },
+    bounce: { base: "只有一發子彈適用：多重平行彈中靠牆側最外側那發改為彈跳彈，自動瞄準近牆最低點發射（站偏左打左牆最低點、偏右打右牆，角度隨站位自動計算），其他平行彈維持直射；只有一發時該發即彈跳彈。撞牆反彈與命中怪物彈射共用同一個彈射次數池，每次反彈消耗 1 次，次數用完後下一次撞牆或命中消失（命中傷害照算）。彈跳彈不適用穿透，命中怪物立刻左右反向彈射；傷害不衰減，每一擊全額。壽命 3 秒，同一隻怪物同一發只打一次。疾風額外彈不是彈跳彈。局外 Lv.4 解鎖上下牆反彈（上邊界與防線也變成反彈牆）；Lv.8 左右最外側各一發，分別瞄準左右牆最低點；Lv.12 彈射次數 +2。",
+      rows: ["彈跳彈可彈射 1 次（撞牆與命中共用次數）", "可彈射 2 次", "可彈射 3 次", "可彈射 4 次", "可彈射 5 次"] },
     crit: { base: "提升暴擊率，暴擊造成 2 倍傷害，暴擊率無上限、可超過 100%（初始暴擊率 5%；局外 Lv.4 初始 +15% 開局 20%、抽滿 5 張達 110%；局外 Lv.8 每 1% 暴擊率使暴擊傷害 +0.3% 乘算；局外 Lv.12 自己所有傷害都能暴擊）。",
       rows: ["暴擊率 +18%（5% → 23%）", "再 +18%（→ 41%）", "再 +18%（→ 59%）", "再 +18%（→ 77%）", "再 +18%（→ 95%，無上限）"] },
     repair: { base: "選到當下無視冷卻立刻修復一次，之後每 20 秒自動修復共享防線；未達局外 Lv.12 時滿血保持就緒、不浪費。局外 Lv.4 每次觸發額外獲得完整修復量 25% 護盾（不論實際補到多少生命，滿血溢出也照算）；Lv.8 防線生命低於 35% 時冷卻速度 2 倍；Lv.12 修復溢出全數轉護盾，生命滿也會繼續修復疊護盾，護盾無上限、可無限疊加。",
@@ -2307,7 +2308,7 @@
           '<div class="status-line" id="saveStatus"></div>' +
         "</div>" +
         '<div class="stack"><button class="big-btn" id="btnMetaBack" type="button">返回首頁</button></div>' +
-        '<div class="version-line" style="text-align:center">v2026-12-28.3 · 射速與大地微調</div>' +
+        '<div class="version-line" style="text-align:center">v2026-12-30.1 · 彈跳彈頭改版</div>' +
       "</div>"
     );
     el.screen.scrollTop = oldScroll;
@@ -2766,7 +2767,7 @@
         '<div class="meta-group-title">成就</div>' +
         '<div class="ach-list">' + achHtml + "</div>" +
         '<div class="stack"><button class="big-btn" id="btnRecordsBack" type="button">返回首頁</button></div>' +
-        '<div class="version-line" style="text-align:center">v2026-12-28.3 · 射速與大地微調</div>' +
+        '<div class="version-line" style="text-align:center">v2026-12-30.1 · 彈跳彈頭改版</div>' +
       "</div>"
     );
     $("btnRecordsBack").addEventListener("click", function () {
@@ -2822,7 +2823,7 @@
           '<div class="row"><span class="dot">5</span><span>每局依到達波數獲得<b>錢錢</b>，普通通關 800、精英 1400、噩夢 2400。用錢錢在「技能卡強化」把 21 張卡升到 Lv.15（首頁、大廳、結算畫面都能開）；每升 4 級解鎖特殊強化，任何卡升級也會增加普攻攻擊力。</span></div>' +
           '<div class="row"><span class="dot">6</span><span><b>難度與無盡</b>：普通通關解鎖精英、精英通關解鎖噩夢，房主在大廳選難度。通關 10 波後可選<b>進入無盡</b>，第 11 波起怪物持續變強、每 4 波 Boss，看全隊能守到第幾波；無盡每守滿一波 +120 錢錢（依難度倍率），結束時一次結算。</span></div>' +
         "</div>" +
-        '<div class="version-line">v2026-12-28.3 · 射速與大地微調</div>' +
+        '<div class="version-line">v2026-12-30.1 · 彈跳彈頭改版</div>' +
       "</div>"
     );
     Array.prototype.forEach.call(document.querySelectorAll("#equipGrid .equip-card"), function (card) {
@@ -4517,8 +4518,9 @@
     var count = projectileCount(p);
     var heavy = !freeShot && hasMeta(p, "atk", 4) && p.shotCount % 5 === 0;
     var muzzleY = TURRET_ROWS[p.id - 1] - 58;
-    // 彈跳彈：只有靠牆側最外側一發斜射（局外 Lv.8 左右最外側各一發；
-    // 只有一發子彈時該發即彈跳彈，往離砲台較近的牆斜射約 35 度），其餘平行彈直射。
+    // 彈跳彈（v2026-12-30.1 改版）：只有靠牆側最外側一發（局外 Lv.8 左右各一發；
+    // 只有一發子彈時該發即彈跳彈），自動瞄準近牆最低點（左牆 LANE_L／右牆 LANE_R，
+    // y=FENCE_Y-15）發射，角度依砲口位置自動計算；其餘平行彈直射。
     // 免費追加的一輪射擊同樣適用（視為新的一輪）；疾風額外彈不適用（見 galeExtraShot）。
     var bounceDir = {}; // bullet index -> -1 左 / +1 右
     if (p.bounceLv > 0) {
@@ -4527,22 +4529,27 @@
       else if (p.x <= W / 2) bounceDir[0] = -1;
       else bounceDir[count - 1] = 1;
     }
-    var bounceAngle = 35 * Math.PI / 180;
     for (var i = 0; i < count; i++) {
       var offsetX = (i - (count - 1) / 2) * 15;
       var isBounce = bounceDir[i] !== undefined;
       var spd = bulletSpeed(p);
+      var bx = p.x + offsetX, bvx = 0, bvy = -spd;
+      if (isBounce) {
+        bx = clamp(bx, LANE_L + 6, LANE_R - 6);
+        var tx = bounceDir[i] < 0 ? LANE_L : LANE_R, ty = FENCE_Y - 15;
+        var dx = tx - bx, dy = ty - muzzleY, len = Math.sqrt(dx * dx + dy * dy) || 1;
+        bvx = dx / len * spd; bvy = dy / len * spd;
+      }
       S.bullets.push({
         id: S.nextId++, owner: p.id,
-        x: p.x + offsetX, y: muzzleY,
-        vx: isBounce ? bounceDir[i] * Math.sin(bounceAngle) * spd : 0,
-        vy: isBounce ? -Math.cos(bounceAngle) * spd : -spd,
+        x: bx, y: muzzleY,
+        vx: bvx, vy: bvy,
         r: heavy ? 7.5 : p.boomLv > 0 ? 6.5 : p.earthLv > 0 ? 6 : 5,
-        pierce: pierceCount(p), hitIds: {}, hitIndex: 0, pierceBoost: 0,
+        pierce: isBounce ? 0 : pierceCount(p), hitIds: {}, hitIndex: 0, pierceBoost: 0,
         dmgMul: (heavy ? 1.5 : 1) * (isBounce ? metaFactor(p, "bounce") : 1),
         edge: count > 1 && (i === 0 || i === count - 1),
         bounce: isBounce, bouncesLeft: isBounce ? bounceCountFor(p) : 0,
-        life: 1.4
+        life: isBounce ? 3 : 1.4
       });
     }
     p.recoil = 5; p.muzzle = 0.06;
@@ -4701,12 +4708,23 @@
       var b = S.bullets[bi];
       var owner = simPlayer(b.owner);
       b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
-      // 彈跳彈撞左右牆反彈（不消耗彈射次數）
-      if (b.bounce) {
-        if (b.x < LANE_L + b.r) { b.x = LANE_L + b.r; b.vx = Math.abs(b.vx); }
-        else if (b.x > LANE_R - b.r) { b.x = LANE_R - b.r; b.vx = -Math.abs(b.vx); }
-      }
       var remove = b.life <= 0 || b.y < -30 || b.x < -30 || b.x > W + 30 || !owner;
+      // 彈跳彈撞牆反彈：消耗 1 次彈射次數（與命中共用次數池），次數用完撞牆消失。
+      // 左右牆永遠反彈；上下牆（上邊界 BOUNCE_TOP_Y／下邊界防線 FENCE_Y）需局外 Lv.4。
+      // 下邊界只在往下飛（vy>0）時判定，發射當下砲口在防線下方往上飛不會誤觸。
+      if (b.bounce && !remove) {
+        var hitWall = false;
+        if (b.x < LANE_L + b.r) { b.x = LANE_L + b.r; b.vx = Math.abs(b.vx); hitWall = true; }
+        else if (b.x > LANE_R - b.r) { b.x = LANE_R - b.r; b.vx = -Math.abs(b.vx); hitWall = true; }
+        if (owner && hasMeta(owner, "bounce", 4)) {
+          if (b.vy < 0 && b.y < BOUNCE_TOP_Y + b.r) { b.y = BOUNCE_TOP_Y + b.r; b.vy = Math.abs(b.vy); hitWall = true; }
+          else if (b.vy > 0 && b.y > FENCE_Y - b.r) { b.y = FENCE_Y - b.r; b.vy = -Math.abs(b.vy); hitWall = true; }
+        }
+        if (hitWall) {
+          if (b.bouncesLeft > 0) b.bouncesLeft--;
+          else remove = true;
+        }
+      }
       if (!remove) {
         for (var ei = 0; ei < S.enemies.length; ei++) {
           var e = S.enemies[ei];
@@ -4794,18 +4812,17 @@
             if (owner.earthLv > 0) earthShock(e.x, e.y, owner.atk, owner, e.id);
             if (owner.chainLv > 0) chainLightning(e, owner.atk, owner); // 閃電鏈必發：每次命中必定跳擊
             if (!b.galeExtra) galeOnDirectHit(owner, b.x); // 多重/穿透每次直接命中都計數；額外彈不計數
-            if (b.pierce > 0) {
-              // 穿透優先：先消耗穿透直穿（彈跳彈也一樣），穿透用完下一次命中才彈射
+            if (b.bounce) {
+              // 彈跳彈不適用穿透：命中立刻左右反向彈射（垂直速度不變），
+              // 消耗 1 次彈射次數，傷害不衰減。同一隻怪物不重複命中。
+              if (b.bouncesLeft > 0) {
+                b.bouncesLeft--;
+                b.vx = -b.vx;
+                pushFx({ k: "burst", x: b.x, y: b.y, color: "#34d399", n: 6 });
+              } else remove = true;
+            } else if (b.pierce > 0) {
               b.pierce--;
               if (hasMeta(owner, "pierce", 4)) b.pierceBoost = Math.min(0.40, (b.pierceBoost || 0) + 0.08);
-            } else if (b.bounce && b.bouncesLeft > 0) {
-              // 命中怪物左右反向、繼續往上鋸齒彈射；彈射後穿透次數重置。
-              // 每次彈射後傷害剩 85%（局外 Lv.4 改為 +15%）。同一隻怪物不重複命中。
-              b.bouncesLeft--;
-              b.vx = b.vx === 0 ? (b.x <= W / 2 ? -1 : 1) * Math.abs(b.vy) * Math.tan(35 * Math.PI / 180) : -b.vx;
-              b.dmgMul = (b.dmgMul || 1) * (hasMeta(owner, "bounce", 4) ? 1.15 : 0.85);
-              b.pierce = pierceCount(owner);
-              pushFx({ k: "burst", x: b.x, y: b.y, color: "#34d399", n: 6 });
             } else remove = true;
             break;
           }
@@ -5105,7 +5122,7 @@
         (snap ? "（約 +" + Math.round(snap.fenceMax * resonancePct(me.resonanceLv) * metaFactor(me, "resonance")) + "）" : "");
       case "void": return "每層全隊增傷 +" + metaPctText(voidPerStack(me.voidLv) * metaFactor(me, "void") * 100) + "%（滿層 +" + metaPctText(voidPerStack(me.voidLv) * metaFactor(me, "void") * 500) + "%）";
       case "gravity": return "召喚機率 " + metaPctText(gravityChance(me) * 100) + "%，半徑約 " + GRAVITY_RADIUS[me.gravityLv] + "，持續 " + (hasMeta(me, "gravity", 8) ? "3.5" : "2.5") + " 秒，全場至多 " + (hasMeta(me, "gravity", 8) ? 4 : 3) + " 個";
-      case "bounce": return "彈射 " + bounceCountFor(me) + " 次，每次傷害" + (hasMeta(me, "bounce", 4) ? " +15%" : "剩 85%");
+      case "bounce": return "彈射 " + bounceCountFor(me) + " 次，撞牆與命中共用，傷害不衰減" + (hasMeta(me, "bounce", 4) ? "，上下牆可反彈" : "");
       case "crit": return "暴擊率 " + Math.round(me.crit * 100) + "%，暴擊傷害 " + critDamageMul(me).toFixed(2).replace(/0$/, "") + " 倍";
       case "repair": {
         var rLv = me.repairLv || count, rCd = me.repairCd || 0;
