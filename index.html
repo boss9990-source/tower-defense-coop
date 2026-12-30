@@ -1471,6 +1471,27 @@
       unlockText: "精英難度通關後解鎖" }
   ];
   var ENDLESS_WAVE_REWARD = 120; // 無盡每守滿一波（依難度倍率）
+  /* 惡龍討伐（v2026-12-30.2 獨立模式）：龍頭無血量打不死、子彈穿過不擋彈；
+     只有節有血量，越後面的節越硬，陸續從畫面外進場；打爆一節龍頭退後一節距離；
+     定時暴衝，場上節全清但還有節未進場時暴衝冷卻縮短；龍頭到防線每 2 秒咬固定傷害；
+     控制抗性 80%（緩速/擊退/定身/拉力只剩 20%）。 */
+  var DRAGON_TOTALS = [60, 75, 90];        // 總節數（普通/精英/噩夢）
+  var DRAGON_SPEEDS = [28, 34, 42];        // 龍頭推進速度 距離/秒
+  var DRAGON_BITES = [100, 300, 500];      // 每 2 秒咬防線固定傷害
+  var DRAGON_WIN_REWARDS = [450, 788, 1350];
+  var DRAGON_SEG_GAP = 36;                 // 節間距（也是打爆一節龍頭退後的距離）
+  var DRAGON_HEAD_R = 30;
+  var DRAGON_CONTROL_RESIST = 0.8;         // 控制抗性 80%，效果只剩 20%
+  function sanitizeMode(v) { return v === "dragon" ? "dragon" : "normal"; }
+  function dragonRewardBreakdown(won, killed, total, diffIdx) {
+    var diff = sanitizeDifficulty(diffIdx);
+    var t = Math.max(1, Math.floor(+total || DRAGON_TOTALS[diff]));
+    var k = clamp(Math.floor(+killed || 0), 0, t);
+    var amount = won ? DRAGON_WIN_REWARDS[diff]
+      : Math.min(200, Math.round(200 * k / t));
+    return { amount: amount, base: amount, bonus: 0, bonusWaves: 0,
+      cleared: !!won, difficulty: diff, mode: "dragon", killed: k, total: t };
+  }
   function sanitizeDifficulty(v) {
     var n = Math.floor(+v || 0);
     return isFinite(n) ? clamp(n, 0, DIFFICULTIES.length - 1) : 0;
@@ -1583,6 +1604,7 @@
   var runStats = null; // 本局觀察狀態：峰值/新紀錄/新成就（結算顯示用）
   function observeRun(snapIn) {
     if (!snapIn || !snapIn.runId || !Array.isArray(snapIn.players)) return null;
+    if (snapIn.mode === "dragon") return null; // 惡龍討伐不計入主模式紀錄/成就，避免污染波數與擊殺紀錄
     var runId = String(snapIn.runId).slice(0, 80);
     var rec = metaSave.records;
     var changed = false;
@@ -1782,6 +1804,26 @@
     saveMeta();
     return { amount: amount, total: metaSave.money, already: false, breakdown: breakdown };
   }
+  /* 惡龍討伐結算：與主模式共用 claims 防重表（同一 runId 只領一次），
+     但不解鎖難度、不寫待結算（無無盡延伸，勝負當下直接結算）。 */
+  function claimDragonReward(runId, won, killed, total, diffIdx) {
+    if (!runId) return null;
+    runId = String(runId).slice(0, 80);
+    var breakdown = dragonRewardBreakdown(won, killed, total, diffIdx);
+    if (Object.prototype.hasOwnProperty.call(metaSave.claims, runId)) {
+      return { amount: metaSave.claims[runId], total: metaSave.money, already: true, breakdown: breakdown };
+    }
+    metaSave.money = clamp(metaSave.money + breakdown.amount, 0, 999999999);
+    metaSave.claims[runId] = breakdown.amount;
+    metaSave.claimOrder = (metaSave.claimOrder || []).filter(function (id) { return id !== runId; });
+    metaSave.claimOrder.push(runId);
+    while (metaSave.claimOrder.length > 100) {
+      var old = metaSave.claimOrder.shift();
+      delete metaSave.claims[old];
+    }
+    saveMeta();
+    return { amount: breakdown.amount, total: metaSave.money, already: false, breakdown: breakdown };
+  }
   /* 滿級升等錢入帳：房主權威累計每位玩家本局已發放總額（快照 maxedMoney），
      各裝置只領「累計總額 - 本機已領」的差額並存檔。同一升等只發一次；
      斷線/重連/重複快照都只會補領未領差額，不會重複入帳。 */
@@ -1884,6 +1926,8 @@
   var currentRunId = "";      // 本局 ID：錢錢結算防重（重連/重看結算不重複領）
   var selectedDifficulty = Math.min(sanitizeDifficulty(metaSave.selectedDifficulty), metaSave.unlockedDifficulty || 0);
   var roomDifficulty = selectedDifficulty; // 本房間/本局難度（房主決定，廣播同步，客人可見）
+  var selectedMode = "normal"; // 首頁模式選擇：normal 主模式 | dragon 惡龍討伐
+  var roomMode = "normal";     // 本房間/本局模式（房主決定，廣播同步，客人跟隨）
   var prevBestForRun = metaSave.bestEndlessWave || 0; // 本局開始前的無盡紀錄（判斷新紀錄）
   var S = null;               // 房主權威狀態
   var snap = null;            // 客人最新快照
@@ -1939,16 +1983,19 @@
     fresh.online = keep.online;
     return fresh;
   }
-  function newSim(players, runId, diffIdx) {
-    return {
+  function newSim(players, runId, diffIdx, mode) {
+    var sim = {
       phase: "playing", // playing | won | lost
+      mode: sanitizeMode(mode),
       difficulty: sanitizeDifficulty(diffIdx), endless: false, cleared: false,
       runId: runId || "", time: 0, wave: 1, waveStartedAt: 0, kills: 0,
       fenceHp: 520, fenceMax: 520, fenceShield: 0, armorSaveUsed: false, armorLivesUsed: 0, fenceInvulnUntil: 0,
       players: players,
       enemies: [], bullets: [], orbs: [], zones: [], gravityFields: [],
-      spawnCd: 0.7, nextId: 1, fxQueue: [], bannerQueue: []
+      spawnCd: 0.7, nextId: 1, fxQueue: [], bannerQueue: [], dragon: null
     };
+    if (sim.mode === "dragon") initDragon(sim);
+    return sim;
   }
   function playerCount() { return lobbyPlayers.length; }
   function hpScale() { return 0.72 + 0.42 * Math.max(1, S.players.length); }
@@ -2099,6 +2146,35 @@
           '<span class="d-reward">錢錢 ×' + d.reward + " · 通關 " + Math.round(META_WIN_REWARD * d.reward) + "</span>" +
           "</button>";
       }).join("") + "</div>";
+  }
+  /* 模式選擇：主模式（守 10 波）／惡龍討伐（打爆全部龍節）。
+     home 選單人/開房預設；lobby-host 房主可改並同步；lobby-guest 唯讀跟隨。 */
+  function modeHtml(context) {
+    var current = context === "home" ? selectedMode : roomMode;
+    var editable = context !== "lobby-guest";
+    var modes = [
+      { id: "normal", name: "主模式", stat: "守滿 10 波通關<br>通關後挑戰無盡", color: "#39d5f0" },
+      { id: "dragon", name: "🐉 惡龍討伐", stat: "打爆全部龍節勝利<br>金色節經驗 10 倍", color: "#ff7ab6" }
+    ];
+    return '<div class="diff-grid" role="group" aria-label="模式選擇" style="grid-template-columns:1fr 1fr">' +
+      modes.map(function (m) {
+        var sel = m.id === current;
+        return '<button class="diff-card' + (sel ? " sel" : "") + '" type="button" data-mode="' + m.id +
+          '" style="--accent:' + m.color + '"' + (editable ? "" : " disabled") +
+          ' aria-pressed="' + (sel ? "true" : "false") + '">' +
+          '<span class="diff-check" aria-hidden="true">✓</span>' +
+          '<span class="d-name">' + m.name + "</span>" +
+          '<span class="d-stat">' + m.stat + "</span>" +
+          "</button>";
+      }).join("") + "</div>";
+  }
+  function bindModeCards(onPick) {
+    Array.prototype.forEach.call(document.querySelectorAll("[data-mode]"), function (card) {
+      card.addEventListener("click", function () {
+        ensureAudio(); sndPick();
+        onPick(sanitizeMode(card.getAttribute("data-mode")));
+      });
+    });
   }
   function recordLineHtml() {
     var best = metaSave.bestEndlessWave || 0;
@@ -2308,7 +2384,7 @@
           '<div class="status-line" id="saveStatus"></div>' +
         "</div>" +
         '<div class="stack"><button class="big-btn" id="btnMetaBack" type="button">返回首頁</button></div>' +
-        '<div class="version-line" style="text-align:center">v2026-12-30.1 · 彈跳彈頭改版</div>' +
+        '<div class="version-line" style="text-align:center">v2026-12-30.2 · 惡龍討伐</div>' +
       "</div>"
     );
     el.screen.scrollTop = oldScroll;
@@ -2469,7 +2545,7 @@
     return "換技能與強化將於下一局生效，開下一局時全隊同步套用。選擇會存回首頁設定。";
   }
   function lobbySig() {
-    return roomDifficulty + "#" + lobbyPlayers.map(function (p) {
+    return roomMode + "#" + roomDifficulty + "#" + lobbyPlayers.map(function (p) {
       return p.id + ":" + p.name + ":" + (p.online ? 1 : 0) + ":" +
         sanitizeEquip(p.equip).join(",") + ":" + JSON.stringify(sanitizeMeta(p.meta));
     }).join("|");
@@ -2767,7 +2843,7 @@
         '<div class="meta-group-title">成就</div>' +
         '<div class="ach-list">' + achHtml + "</div>" +
         '<div class="stack"><button class="big-btn" id="btnRecordsBack" type="button">返回首頁</button></div>' +
-        '<div class="version-line" style="text-align:center">v2026-12-30.1 · 彈跳彈頭改版</div>' +
+        '<div class="version-line" style="text-align:center">v2026-12-30.2 · 惡龍討伐</div>' +
       "</div>"
     );
     $("btnRecordsBack").addEventListener("click", function () {
@@ -2788,6 +2864,9 @@
       '<div class="panel">' +
         "<h1>直線塔防 · 合作聯機</h1>" +
         '<p class="sub">2 到 4 人各控一座砲台，共享一條防線。<br>守滿 10 波就勝利，每 4 波有 Boss 來襲，通關後還能挑戰無盡模式！</p>' +
+        '<div class="equip-head"><span class="t">模式</span><span class="c">房主可在大廳再改</span></div>' +
+        modeHtml("home") +
+        '<p class="equip-sub">惡龍討伐：龍頭打不死、沿不規則路線推進，打爆全部龍節勝利；打爆一節龍頭退後一節，金色經驗節優先集火。單人與聯機都能玩，裝備與局外強化沿用。</p>' +
         '<div class="equip-head"><span class="t">難度（單人／開房預設）</span><span class="c">房主可在大廳再改</span></div>' +
         difficultyHtml("home") +
         '<p class="equip-sub">普通通關解鎖精英、精英通關解鎖噩夢；難度越高怪物越強、錢錢越多。加入朋友房間時不用解鎖，也能跟房主打高難度，通關一樣解鎖下一檔。</p>' +
@@ -2813,7 +2892,8 @@
         '<div class="status-line' + (canRetryJoin ? " err" : "") + '" id="statusLine">' + esc(note || "") + "</div>" +
         '<div class="stack">' +
           (canRetryJoin && prefillCode ? '<button class="big-btn btn-green" id="btnRetryJoin" type="button">重新嘗試加入房間 ' + esc(prefillCode) + "</button>" : "") +
-          '<button class="ghost-btn" id="btnSolo" type="button">單人試玩（不聯機）</button>' +
+          '<button class="ghost-btn" id="btnSolo" type="button">' +
+            (selectedMode === "dragon" ? "單人討伐惡龍（不聯機）" : "單人試玩（不聯機）") + "</button>" +
         "</div>" +
         '<div class="howto">' +
           '<div class="row"><span class="dot">1</span><span>房主建立房間後，把<b>房間碼</b>告訴朋友；朋友不用註冊，在這頁輸入房間碼即可加入（連線走雲端中繼，連不上會自動切換備援路線）。若開啟的連結帶有 <b>?room=房間碼</b>，會自動加入。進房後不用回首頁：在<b>大廳或結算畫面</b>就能換技能、強化技能卡，隊友即時看到，房主開始的瞬間鎖定。</span></div>' +
@@ -2821,13 +2901,21 @@
           '<div class="row"><span class="dot">3</span><span>擊殺得<b>經驗</b>（多人時非擊殺者也獲得一半經驗，避免弱者沒體驗），每人獨立升等三選一技能：卡池是 8 張通用強化＋你裝備的 3 種屬性卡。不喜歡可按<b>洗牌</b>換一組（新三個不會跟上一組重複）；選技能只停自己的砲台，隊友繼續打。選過的技能會顯示在<b>右上角技能欄</b>，點圖示可看目前效果。</span></div>' +
           '<div class="row"><span class="dot">4</span><span>怪物碰到防線會攻擊<b>共享防線</b>，血量歸零全隊失敗。</span></div>' +
           '<div class="row"><span class="dot">5</span><span>每局依到達波數獲得<b>錢錢</b>，普通通關 800、精英 1400、噩夢 2400。用錢錢在「技能卡強化」把 21 張卡升到 Lv.15（首頁、大廳、結算畫面都能開）；每升 4 級解鎖特殊強化，任何卡升級也會增加普攻攻擊力。</span></div>' +
+          '<div class="row"><span class="dot">🐉</span><span><b>惡龍討伐</b>：龍頭沒有血量打不死，沿不規則路線蛇行推進、定時暴衝；只有龍節有血量，越後面的節越硬、陸續進場。<b>打爆一節，龍頭退後一節距離</b>；金色經驗節血量 3 倍、經驗 10 倍，優先集火。龍頭到防線每 2 秒咬一口（普通 100／精英 300／噩夢 500），控制效果對龍只剩 20%。全部節打完勝利，通關錢錢普通 450／精英 788／噩夢 1350。</span></div>' +
           '<div class="row"><span class="dot">6</span><span><b>難度與無盡</b>：普通通關解鎖精英、精英通關解鎖噩夢，房主在大廳選難度。通關 10 波後可選<b>進入無盡</b>，第 11 波起怪物持續變強、每 4 波 Boss，看全隊能守到第幾波；無盡每守滿一波 +120 錢錢（依難度倍率），結束時一次結算。</span></div>' +
         "</div>" +
-        '<div class="version-line">v2026-12-30.1 · 彈跳彈頭改版</div>' +
+        '<div class="version-line">v2026-12-30.2 · 惡龍討伐</div>' +
       "</div>"
     );
     Array.prototype.forEach.call(document.querySelectorAll("#equipGrid .equip-card"), function (card) {
       card.addEventListener("click", function () { ensureAudio(); sndPick(); toggleEquip(card.getAttribute("data-equip")); });
+    });
+    bindModeCards(function (mode) {
+      readName();
+      selectedMode = mode;
+      roomMode = mode;
+      showHome($("codeIn") ? $("codeIn").value.trim().toUpperCase() : "",
+        mode === "dragon" ? "模式已選：🐉 惡龍討伐（單人試玩與建立房間時套用）。" : "模式已選：主模式。");
     });
     bindDifficultyCards("home", function (idx) {
       readName();
@@ -2886,6 +2974,9 @@
       '<p class="sub">把房間碼告訴朋友，請他們在這頁輸入房間碼加入（2–4 人）。每人名字旁是他裝備的 3 種屬性卡，下方顯示局外強化概況。<br>不用回首頁：點自己的裝備圖示或下方按鈕，就能在房間內換技能、強化技能卡，隊友即時看到；房主開始的瞬間鎖定。<br>連結帶 <b>?room=' + esc(roomCode) + "</b> 時會自動加入。</p>" +
       '<div class="room-code" id="roomCodeText">' + esc(roomCode) + "</div>" +
       '<button class="ghost-btn" id="btnCopyCode" type="button">複製房間碼</button>' +
+      '<div class="equip-head"><span class="t">本局模式：' + (roomMode === "dragon" ? "🐉 惡龍討伐" : "主模式") + '</span><span class="c">' +
+        (isHost ? "點下方卡片更改" : "由房主決定") + "</span></div>" +
+      modeHtml(isHost ? "lobby-host" : "lobby-guest") +
       '<div class="equip-head"><span class="t">本局難度：' + difficultyOf(roomDifficulty).name + '</span><span class="c">' +
         (isHost ? "點下方卡片更改" : "由房主決定") + "</span></div>" +
       difficultyHtml(isHost ? "lobby-host" : "lobby-guest") +
@@ -2901,7 +2992,9 @@
           : "已加入房間！目前 " + n + " 人，等待房主開始…") +
       "</div>" +
       '<div class="stack">' +
-        (isHost ? '<button class="big-btn" id="btnStart" type="button">' + (n < 2 ? "單人先試玩（合作模式）" : "開始戰鬥（" + n + " 人）") + "</button>" : "") +
+        (isHost ? '<button class="big-btn" id="btnStart" type="button">' +
+          (roomMode === "dragon" ? "開始討伐惡龍（" + n + " 人）"
+            : n < 2 ? "單人先試玩（合作模式）" : "開始戰鬥（" + n + " 人）") + "</button>" : "") +
         '<button class="ghost-btn" id="btnLeaveLobby" type="button">離開房間</button>' +
       "</div>" +
     "</div>";
@@ -2918,6 +3011,14 @@
     var bs = $("btnStart");
     if (bs) bs.addEventListener("click", function () { ensureAudio(); hostStartRun(); });
     if (role === "host") {
+      bindModeCards(function (mode) {
+        roomMode = mode;
+        selectedMode = mode;
+        broadcastLobby();
+        showLobby();
+        setHostNote("本局模式已改為「" + (mode === "dragon" ? "🐉 惡龍討伐" : "主模式") + "」，隊友畫面已同步。");
+        toast("模式：" + (mode === "dragon" ? "🐉 惡龍討伐" : "主模式"));
+      });
       bindDifficultyCards("lobby-host", function (idx) {
         roomDifficulty = idx;
         selectedDifficulty = idx;
@@ -3061,6 +3162,7 @@
     roomCode = genCode();
     selectedDifficulty = Math.min(selectedDifficulty, metaSave.unlockedDifficulty || 0);
     roomDifficulty = selectedDifficulty;
+    roomMode = sanitizeMode(selectedMode);
     role = "host"; myId = 1; hostNetNote = ""; netSeq = 0;
     guestMeta = {}; cidToId = {};
     lobbyPlayers = [{ id: 1, name: myName || "玩家1", online: true, host: true, equip: myEquip.slice(), meta: myMeta() }];
@@ -3151,7 +3253,7 @@
     if (entry.up && entry.client) entry.client.publish(topicBase(roomCode) + "w/" + cid, JSON.stringify(msg));
   }
   function hostWelcome(entry, cid, id) {
-    hostReply(entry, cid, { t: "welcome", id: id, code: roomCode, players: lobbyPlayers, phase: S ? S.phase : "lobby", runId: S ? S.runId : "", difficulty: roomDifficulty, speed: gameSpeed });
+    hostReply(entry, cid, { t: "welcome", id: id, code: roomCode, players: lobbyPlayers, phase: S ? S.phase : "lobby", runId: S ? S.runId : "", difficulty: roomDifficulty, speed: gameSpeed, mode: roomMode });
   }
   function hostOnGuestMessage(msg, entry) {
     if (!msg.cid || typeof msg.cid !== "string") return;
@@ -3323,15 +3425,18 @@
     });
   }
   function broadcast(msg) { hostPublish(msg, false); }
-  function broadcastLobby() { broadcast({ t: "lobby", players: lobbyPlayers, code: roomCode, phase: S ? S.phase : "lobby", difficulty: roomDifficulty, speed: gameSpeed }); }
+  function broadcastLobby() { broadcast({ t: "lobby", players: lobbyPlayers, code: roomCode, phase: S ? S.phase : "lobby", difficulty: roomDifficulty, speed: gameSpeed, mode: roomMode }); }
 
   /* 快照壓縮：陣列欄位取代物件鍵名，客人收到後解碼回原本形狀 */
-  var ENEMY_ORDER = ["slime", "bat", "beetle", "golem", "boss"];
+  var ENEMY_ORDER = ["slime", "bat", "beetle", "golem", "boss", "dragonseg"];
   function r1(v) { return Math.round(v * 10) / 10; }
   function r3(v) { return Math.round(v * 1000) / 1000; }
   function encodeSnap(s) {
     return {
       p: s.phase, rid: s.runId || "", t: r1(s.time), w: s.wave, k: s.kills,
+      md: sanitizeMode(s.mode),
+      dg: s.dragon ? [Math.round(s.dragon.x), Math.round(s.dragon.y), r3(s.dragon.angle || 0),
+        s.dragon.surge ? 1 : 0, s.dragon.biting ? 1 : 0, s.dragon.killed || 0, s.dragon.total || 0] : null,
       d: sanitizeDifficulty(s.difficulty), e: s.endless ? 1 : 0, sp: sanitizeSpeed(s.speed),
       f: [Math.ceil(s.fenceHp), s.fenceMax, Math.ceil(s.fenceShield || 0),
         Math.max(0, Math.min(4, Math.floor(+s.armorLives || 0))),
@@ -3353,7 +3458,8 @@
         return [e.id, ENEMY_ORDER.indexOf(e.type), Math.round(e.x), Math.round(e.y), e.r,
           Math.ceil(e.hp), Math.ceil(e.maxHp), r3(e.flash), r3(e.slowed), r3(e.seed),
           e.burn ? 1 : 0, e.poisoned ? 1 : 0, e.frozen ? 1 : 0,
-          Math.max(0, Math.min(5, Math.floor(+e.voidStacks || 0)))];
+          Math.max(0, Math.min(5, Math.floor(+e.voidStacks || 0))),
+          e.golden ? 1 : 0, e.segIndex || 0];
       }),
       bu: s.bullets.map(function (b) { return [b.id, b.owner, Math.round(b.x), Math.round(b.y), Math.round(b.vx), Math.round(b.vy), b.r, b.galeGuarantee ? 2 : b.galeExtra ? 1 : 0, b.bounce ? 1 : 0]; }),
       or: s.orbs.map(function (o) { return [o.id, o.owner, Math.round(o.x), Math.round(o.y)]; }),
@@ -3371,6 +3477,9 @@
   function decodeSnap(c) {
     return {
       phase: c.p, runId: c.rid || "", time: c.t, wave: c.w, kills: c.k,
+      mode: sanitizeMode(c.md),
+      dragon: Array.isArray(c.dg) ? { x: c.dg[0], y: c.dg[1], angle: c.dg[2] || 0,
+        surge: !!c.dg[3], biting: !!c.dg[4], killed: c.dg[5] || 0, total: c.dg[6] || 0 } : null,
       difficulty: sanitizeDifficulty(c.d), endless: !!c.e, speed: sanitizeSpeed(c.sp),
       fenceHp: c.f[0], fenceMax: c.f[1], fenceShield: c.f[2] || 0,
       armorLives: Math.max(0, Math.min(4, Math.floor(+c.f[3] || 0))),
@@ -3399,7 +3508,8 @@
         return { id: a[0], type: ENEMY_ORDER[a[1]] || "slime", x: a[2], y: a[3], r: a[4],
           hp: a[5], maxHp: a[6], flash: a[7], slowed: a[8], seed: a[9],
           burn: !!a[10], poisoned: !!a[11], frozen: !!a[12],
-          voidStacks: Math.max(0, Math.min(5, Math.floor(+a[13] || 0))) };
+          voidStacks: Math.max(0, Math.min(5, Math.floor(+a[13] || 0))),
+          golden: !!a[14], segIndex: a[15] || 0, isDragonSeg: ENEMY_ORDER[a[1]] === "dragonseg" };
       }),
       bullets: (c.bu || []).map(function (a) {
         return { id: a[0], owner: a[1], x: a[2], y: a[3], vx: a[4], vy: a[5], r: a[6], galeExtra: a[7] >= 1, galeGuarantee: a[7] >= 2, bounce: !!a[8] };
@@ -3504,6 +3614,7 @@
         connecting = false; reconnecting = false;
         myId = msg.id; roomCode = msg.code || roomCode;
         roomDifficulty = sanitizeDifficulty(msg.difficulty);
+        roomMode = sanitizeMode(msg.mode);
         setGameSpeed(msg.speed);
         if (msg.runId) currentRunId = msg.runId;
         lobbyPlayers = msg.players || [];
@@ -3563,11 +3674,17 @@
     } else if (msg.t === "lobby" || msg.t === "hb") {
       lobbyPlayers = msg.players || lobbyPlayers;
       if (typeof msg.difficulty === "number") roomDifficulty = sanitizeDifficulty(msg.difficulty);
+      if (msg.mode) roomMode = sanitizeMode(msg.mode);
       if (typeof msg.speed === "number") setGameSpeed(msg.speed);
       var sig = lobbySig();
       if (msg.phase === "lobby" && screen === "game" && snap && snap.phase !== "playing") {
         // 房主已結算回大廳：先把本局錢錢結算（通關待結算也在此領取），再回大廳
-        claimRewardForRun(snap.runId || currentRunId, snap.phase, snap.wave, snap.difficulty, snap.endless);
+        if (snap.mode === "dragon" && snap.dragon) {
+          claimDragonReward(snap.runId || currentRunId, snap.phase === "won",
+            snap.dragon.killed, snap.dragon.total, snap.difficulty);
+        } else {
+          claimRewardForRun(snap.runId || currentRunId, snap.phase, snap.wave, snap.difficulty, snap.endless);
+        }
         snap = null; endShownFor = "";
         lastLobbySig = sig;
         showLobby();
@@ -3590,11 +3707,14 @@
       prevBestForRun = metaSave.bestEndlessWave || 0;
       lobbyPlayers = msg.players || lobbyPlayers;
       roomDifficulty = sanitizeDifficulty(msg.difficulty);
+      roomMode = sanitizeMode(msg.mode);
       setGameSpeed(msg.speed);
       currentRunId = msg.runId || "";
       snap = null; renderPos = {}; endShownFor = ""; lastHostSeq = 0;
       enterGameScreen();
-      showBanner("戰鬥開始！", difficultyOf(roomDifficulty).name + "難度 · 守滿 10 波，保護共享防線");
+      showBanner(roomMode === "dragon" ? "🐉 惡龍討伐開始！" : "戰鬥開始！",
+        difficultyOf(roomDifficulty).name + "難度 · " +
+        (roomMode === "dragon" ? "打爆全部龍節，別讓龍頭咬破防線" : "守滿 10 波，保護共享防線"));
     } else if (msg.t === "endless") {
       roomDifficulty = sanitizeDifficulty(msg.difficulty);
       if (typeof msg.speed === "number") setGameSpeed(msg.speed);
@@ -3658,6 +3778,7 @@
     destroyNet();
     selectedDifficulty = Math.min(selectedDifficulty, metaSave.unlockedDifficulty || 0);
     roomDifficulty = selectedDifficulty;
+    roomMode = sanitizeMode(selectedMode);
     role = "solo"; myId = 1; roomCode = "SOLO";
     readName();
     lobbyPlayers = [{ id: 1, name: myName || "玩家1", online: true, host: true, equip: myEquip.slice(), meta: myMeta() }];
@@ -3681,18 +3802,24 @@
       return np;
     });
     currentRunId = "run-" + Date.now().toString(36) + "-" + randId() + "-" + Math.floor(Math.random() * 1000000).toString(36);
-    S = newSim(players, currentRunId, roomDifficulty);
+    S = newSim(players, currentRunId, roomDifficulty, roomMode);
     snap = null; renderPos = {}; endShownFor = ""; skillSheetKey = "";
     skillDetailId = ""; prevSkillCounts = null; skillFlashId = ""; netFxQueue = [];
     hudCache = {};
     particles = []; floaters = []; boltsFx = []; ringsFx = []; fansFx = []; quakesFx = [];
     myTargetX = simPlayer(myId) ? simPlayer(myId).x : W / 2;
     myRenderX = myTargetX; lastMoveX = -1;
-    if (role === "host") broadcast({ t: "start", players: lobbyPlayers, runId: currentRunId, difficulty: roomDifficulty, speed: gameSpeed });
+    if (role === "host") broadcast({ t: "start", players: lobbyPlayers, runId: currentRunId, difficulty: roomDifficulty, speed: gameSpeed, mode: roomMode });
     enterGameScreen();
-    showBanner("第 1 波", difficultyOf(roomDifficulty).name + "難度 · " +
-      (players.length < 2 ? "單人試玩 · 守滿 10 波" : players.length + " 人合作 · 守滿 10 波"));
-    pushFx({ k: "banner", main: "第 1 波", sub: "怪物來了，守住防線！" });
+    if (roomMode === "dragon") {
+      showBanner("🐉 惡龍討伐", difficultyOf(roomDifficulty).name + "難度 · 共 " +
+        S.dragon.total + " 節，打爆全部龍節！金色節經驗 10 倍");
+      pushFx({ k: "banner", main: "惡龍來了！", sub: "龍頭打不死，集火打爆龍節逼退牠" });
+    } else {
+      showBanner("第 1 波", difficultyOf(roomDifficulty).name + "難度 · " +
+        (players.length < 2 ? "單人試玩 · 守滿 10 波" : players.length + " 人合作 · 守滿 10 波"));
+      pushFx({ k: "banner", main: "第 1 波", sub: "怪物來了，守住防線！" });
+    }
   }
   /* 進入無盡：通關結算畫面由房主（或單人）決定，全隊同步。
      保留技能/等級/防線，防線修復上限 50%，時間對齊第 11 波起點，
@@ -4221,6 +4348,11 @@
         if (d < 1 || d > f.r + e.r * 0.6) return;
         var speed = f.pull * Math.min(1, d / f.r) * (e.type === "boss" ? 0.18 : 1);
         var step = Math.min(d, speed * dt);
+        if (e.isDragonSeg) {
+          // 控制抗性 80%：拉力只剩 20%，往上拉轉成龍頭退後，節位置不被拉離軌跡
+          if (S.dragon && dy < 0) S.dragon.retreatLeft += step * (1 - DRAGON_CONTROL_RESIST);
+          return;
+        }
         e.x += dx / d * step;
         e.y += dy / d * step;
         e.x = clamp(e.x, LANE_L + e.r * 0.7, LANE_R - e.r * 0.7);
@@ -4267,7 +4399,7 @@
     var dmg = dmgIn * (crit ? critDamageMul(owner) : 1) * (opts.exact ? 1 : rand(0.92, 1.08));
     e.hp -= dmg;
     if (!opts.quiet) e.flash = 0.09;
-    if (!opts.noKnock && e.type !== "boss") e.knock = Math.max(e.knock, Math.min(44, e.knock + 24));
+    if (!opts.noKnock && e.type !== "boss" && !e.isDragonSeg) e.knock = Math.max(e.knock, Math.min(44, e.knock + 24));
     if (!opts.quiet || crit) pushFx({ k: "floater", x: e.x, y: e.y - e.r - 4 + (opts.labelDy || 0), text: (opts.label || "") + (crit ? "暴擊 " : "") + fmtNum(dmg), color: crit ? "#ffb03a" : (opts.labelColor || "#ffffff"), size: crit ? (opts.quiet ? 17 : 20) : (opts.label ? 15 : 14) });
     if (e.hp <= 0 && !e.dead) {
       killEnemy(e, owner, { crit: !!crit, source: opts.source || "" });
@@ -4294,7 +4426,7 @@
         pushFx({ k: "holyHeal", x: e.x, amt: Math.round(holyRes.healed), shield: Math.round(holyRes.shield) });
       }
     }
-    var colors = { slime: "#7ed957", bat: "#b388ff", beetle: "#ff8a5c", golem: "#a8b6c1", boss: "#ff6b4a" };
+    var colors = { slime: "#7ed957", bat: "#b388ff", beetle: "#ff8a5c", golem: "#a8b6c1", boss: "#ff6b4a", dragonseg: e.golden ? "#ffd94d" : "#e07b4f" };
     pushFx({ k: "burst", x: e.x, y: e.y, color: colors[e.type] || "#fff", n: e.type === "boss" ? 80 : 15, big: e.type === "boss" });
     if (e.type === "boss") {
       pushFx({ k: "ring", x: e.x, y: e.y, maxR: 190, color: "#ffb03a" });
@@ -4344,6 +4476,7 @@
         });
       }
     });
+    dragonOnSegmentKilled(e); // 惡龍：計數、龍頭退後、全節打完勝利（非龍節自動略過）
   }
   function explode(x, y, baseDmg, owner, excludeId) {
     var radius = 52 + owner.boomLv * 16;
@@ -4433,6 +4566,23 @@
     var lv = owner.earthLv;
     var boss = e.type === "boss";
     var near = earthNearZoneY(e.y, e.r);
+    if (e.isDragonSeg && S.dragon) {
+      // 控制抗性 80%：擊退距離與定身只剩 20%，擊退轉成龍頭退後
+      e.earthKbUntil = S.time + EARTH_KB_CD;
+      var segFactor = metaFactor(owner, "earth");
+      var segPower = (direct ? 130 + lv * 38 : 80 + lv * 22) * EARTH_KNOCK_SCALE * segFactor;
+      var segShove = (direct ? 10 + lv * 4 : 5 + lv * 2) * EARTH_KNOCK_SCALE * segFactor;
+      if (!near) { segPower *= EARTH_FAR_SCALE; segShove *= EARTH_FAR_SCALE; }
+      var segPush = (segShove + segPower * segPower / (2 * EARTH_KNOCK_DECAY)) * (1 - DRAGON_CONTROL_RESIST);
+      S.dragon.retreatLeft += segPush;
+      e.stunUntil = Math.max(e.stunUntil || 0,
+        S.time + (direct ? 0.22 + lv * 0.06 : 0.12 + lv * 0.03) * (near ? 1 : EARTH_FAR_SCALE) * (1 - DRAGON_CONTROL_RESIST));
+      if (near && hasMeta(owner, "earth", 4)) {
+        e.slowUntil = Math.max(e.slowUntil || 0, S.time + 1.5);
+        e.slowLv = Math.max(e.slowLv || 0, 3);
+      }
+      return;
+    }
     e.earthKbUntil = S.time + EARTH_KB_CD;
     var factor = metaFactor(owner, "earth");
     var power = (direct ? 130 + lv * 38 : 80 + lv * 22) * EARTH_KNOCK_SCALE * factor;
@@ -4615,10 +4765,202 @@
     }
     return !!p.galeStillActive;
   }
+
+  /* ================= 惡龍討伐 =================
+     龍頭沿不規則路線推進並留下軌跡，節沿軌跡跟隨（間距 36），
+     軌跡不夠長的節還在畫面外未進場；打爆一節龍頭沿來路快速退後 36，
+     節留缺口、後面節不補位。節是一般怪物單位（isDragonSeg），
+     進場後才加入 S.enemies 吃所有技能；龍頭不在 enemies 內，子彈穿過不擋彈。 */
+  function initDragon(sim) {
+    var diff = sanitizeDifficulty(sim.difficulty);
+    var total = DRAGON_TOTALS[diff];
+    var playerScale = (0.72 + 0.42 * Math.max(1, sim.players.length)) / 1.14; // 2人×1.37/3人×1.74/4人×2.11
+    var segments = [];
+    for (var i = 1; i <= total; i++) {
+      var golden = i >= 12 && (i - 12) % 9 === 0; // 第一節金色在第 12 節，之後每 9 節一節
+      var baseHp = 90 + (400 - 90) * (i - 1) / Math.max(1, total - 1); // 越後面的節越硬
+      var hp = baseHp * DIFFICULTIES[diff].hp * playerScale * (golden ? 3 : 1);
+      segments.push({
+        id: sim.nextId++, type: "dragonseg", isDragonSeg: true, segIndex: i, golden: golden,
+        x: W / 2, y: -60 - i * DRAGON_SEG_GAP, r: golden ? 19 : 17,
+        hp: hp, maxHp: hp, speed: 0, xp: golden ? 70 : 7, dmg: 0,
+        atkCd: 0, flash: 0, slowUntil: 0, slowLv: 0,
+        burnUntil: 0, burnDps: 0, burnOwner: 0, burnAcc: 0, burnStacks: 0, burnMax: 0,
+        poisonStacks: 0, poisonMax: 0, poisonUntil: 0, poisonPct: 0,
+        poisonOwner: 0, poisonAcc: 0, poisonBurstCdUntil: 0,
+        seed: Math.random() * 100, knock: 0, stunUntil: 0, earthKbUntil: 0, dead: false,
+        frozenUntil: 0, burnAge: 0, lastAtkOwner: 0, atkCombo: 0,
+        voidStacks: 0, voidUntil: 0, voidPer: 0, voidBurstUsed: false, gravityDmgUntil: 0,
+        entered: false
+      });
+    }
+    sim.dragon = {
+      x: W / 2, y: -40, angle: 0, dirTimer: rand(2.5, 4),
+      total: total, killed: 0, segments: segments,
+      trail: [{ x: W / 2, y: -40, cum: 0 }],
+      surgeCd: 20, surgeLeft: 0, biteCd: 0, biting: false, retreatLeft: 0, feed: 0,
+      speed: DRAGON_SPEEDS[diff], bite: DRAGON_BITES[diff]
+    };
+    return sim.dragon;
+  }
+  function dragonTrailLength(d) { return d.trail.length ? d.trail[d.trail.length - 1].cum : 0; }
+  function dragonPosBehind(d, dist) {
+    var len = dragonTrailLength(d);
+    if (dist > len) return null;
+    var target = len - dist;
+    var pts = d.trail;
+    for (var i = pts.length - 1; i > 0; i--) {
+      if (pts[i - 1].cum <= target) {
+        var a = pts[i - 1], b = pts[i];
+        var span = Math.max(0.0001, b.cum - a.cum);
+        var t = clamp((target - a.cum) / span, 0, 1);
+        return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+      }
+    }
+    return { x: pts[0].x, y: pts[0].y };
+  }
+  function dragonRetreatStep(d, step) {
+    var len = dragonTrailLength(d);
+    var target = Math.max(0, len - step);
+    var pos = dragonPosBehind(d, len - target) || { x: d.x, y: d.y };
+    var pts = d.trail.filter(function (pt) { return pt.cum < target; });
+    pts.push({ x: pos.x, y: pos.y, cum: target });
+    d.trail = pts;
+    d.x = pos.x; d.y = pos.y;
+  }
+  function dragonEnteredAlive(d) {
+    return d.segments.filter(function (e) { return !e.dead && e.entered; });
+  }
+  function dragonAllClear(d) {
+    // 場上已進場節全清、但還有節未進場（或未打完）
+    return d.killed < d.total && dragonEnteredAlive(d).length === 0 &&
+      d.segments.some(function (e) { return !e.dead && !e.entered; });
+  }
+  function dragonSlowFactor(d) {
+    var factor = 1;
+    d.segments.forEach(function (e) {
+      if (e.dead || !e.entered || S.time >= (e.slowUntil || 0)) return;
+      var base = Math.max(0.38, 0.78 - (e.slowLv || 0) * 0.09);
+      factor = Math.min(factor, 1 - (1 - base) * (1 - DRAGON_CONTROL_RESIST));
+    });
+    return factor;
+  }
+  function dragonPickDirection(d) {
+    d.dirTimer = rand(2.5, 4);
+    var roll = Math.random();
+    if (roll < 0.15 && d.y > 150) {
+      d.angle = Math.PI + rand(-0.9, 0.9); // 偶爾往上躲
+    } else {
+      d.angle = rand(-1.15, 1.15); // 整體趨勢往防線，橫移/斜走不規則
+    }
+    if (d.x < LANE_L + 90 && Math.sin(d.angle) < 0) d.angle = Math.abs(d.angle) * (Math.cos(d.angle) < 0 ? -1 : 1);
+    if (d.x > LANE_R - 90 && Math.sin(d.angle) > 0) d.angle = -Math.abs(d.angle) * (Math.cos(d.angle) < 0 ? -1 : 1);
+  }
+  function updateDragon(dt) {
+    var d = S.dragon;
+    if (!d) return;
+    syncDragonSegments(d); // 先同步進場狀態，暴衝全清判定才準
+    // 暴衝：每 20 秒暴衝 3 秒 2 倍速；場上節全清時冷卻縮短為 5 秒
+    if (d.surgeLeft > 0) d.surgeLeft = Math.max(0, d.surgeLeft - dt);
+    else {
+      d.surgeCd -= dt;
+      if (dragonAllClear(d)) d.surgeCd = Math.min(d.surgeCd, 5);
+      if (d.surgeCd <= 0) {
+        d.surgeLeft = 3;
+        d.surgeCd = dragonAllClear(d) ? 5 : 20;
+        pushFx({ k: "floater", x: clamp(d.x, 70, W - 70), y: Math.max(36, d.y - 44),
+          text: "惡龍暴衝！", color: "#ff6b4a", size: 19 });
+        pushFx({ k: "ring", x: d.x, y: Math.max(30, d.y), maxR: 64, color: "#ff6b4a" });
+        pushFx({ k: "shake", v: 5 });
+      }
+    }
+    var stunned = d.segments.some(function (e) {
+      return !e.dead && e.entered && S.time < (e.stunUntil || 0);
+    });
+    if (d.retreatLeft > 0) {
+      var step = Math.min(d.retreatLeft, 300 * dt);
+      dragonRetreatStep(d, step);
+      d.retreatLeft -= step;
+      d.feed = Math.max(0, (d.feed || 0) - step);
+      d.biting = false;
+    } else if (d.y >= FENCE_Y - DRAGON_HEAD_R) {
+      d.y = FENCE_Y - DRAGON_HEAD_R;
+      d.biting = true;
+      d.feed = (d.feed || 0) + d.speed * dt; // 龍頭停住咬防線時龍身持續擠入，後段節仍會進場（避免節永遠進不來死局）
+      if (!stunned) d.biteCd -= dt;
+      if (d.biteCd <= 0) {
+        d.biteCd = 2;
+        var attacker = dragonEnteredAlive(d)[0] || null;
+        pushFx({ k: "burst", x: d.x, y: FENCE_Y - 6, color: "#ff6b4a", n: 14 });
+        damageFence(d.bite, d.x, false, attacker); // 吃護盾/反傷/保命照常
+        if (S.phase !== "playing") return;
+      }
+    } else {
+      d.biting = false;
+      d.dirTimer -= dt;
+      if (d.dirTimer <= 0) dragonPickDirection(d);
+      var speed = d.speed * (d.surgeLeft > 0 ? 2 : 1) * dragonSlowFactor(d) * (stunned ? 0 : 1);
+      d.x += Math.sin(d.angle) * speed * dt;
+      d.y += Math.cos(d.angle) * speed * dt;
+      if (d.x < LANE_L + DRAGON_HEAD_R) { d.x = LANE_L + DRAGON_HEAD_R; d.angle = Math.abs(d.angle); }
+      if (d.x > LANE_R - DRAGON_HEAD_R) { d.x = LANE_R - DRAGON_HEAD_R; d.angle = -Math.abs(d.angle); }
+      if (d.y < -70) { d.y = -70; d.angle = rand(-0.7, 0.7); }
+      if (d.y > FENCE_Y - DRAGON_HEAD_R) { d.y = FENCE_Y - DRAGON_HEAD_R; d.biteCd = Math.min(d.biteCd || 0.8, 0.8); }
+      var last = d.trail[d.trail.length - 1];
+      var moved = Math.sqrt(dist2(d.x, d.y, last.x, last.y));
+      if (moved >= 3) {
+        d.trail.push({ x: d.x, y: d.y, cum: last.cum + moved });
+        // 修剪過舊軌跡（保留最長龍身所需）
+        var keepFrom = dragonTrailLength(d) - (d.total * DRAGON_SEG_GAP + 400);
+        while (d.trail.length > 2 && d.trail[1].cum < keepFrom) d.trail.shift();
+      }
+    }
+    syncDragonSegments(d);
+  }
+  function syncDragonSegments(d) {
+    // 節沿軌跡跟隨；軌跡夠長且進到畫面附近才算進場並加入 enemies
+    var aliveRank = 0;
+    d.segments.forEach(function (e) {
+      if (e.dead) { e.entered = false; return; }
+      aliveRank++;
+      var dist = Math.max(aliveRank * DRAGON_SEG_GAP,
+        e.segIndex * DRAGON_SEG_GAP - (d.feed || 0));
+      var pos = dragonPosBehind(d, dist);
+      if (pos && pos.y > -26) {
+        e.x = pos.x; e.y = pos.y;
+        if (!e.entered) {
+          e.entered = true;
+          if (S.enemies.indexOf(e) < 0) S.enemies.push(e);
+        }
+      } else {
+        e.entered = false;
+        if (pos) { e.x = pos.x; e.y = pos.y; }
+      }
+    });
+  }
+  function dragonOnSegmentKilled(e) {
+    var d = S && S.dragon;
+    if (!d || !e.isDragonSeg) return;
+    d.killed++;
+    d.retreatLeft += DRAGON_SEG_GAP; // 打爆一節，龍頭快速退後一節距離
+    d.biteCd = 2;
+    d.biting = false;
+    if (e.golden) {
+      pushFx({ k: "floater", x: clamp(e.x, 80, W - 80), y: Math.max(40, e.y - 30),
+        text: "金色經驗節！", color: "#ffd94d", size: 18 });
+      pushFx({ k: "ring", x: e.x, y: e.y, maxR: 70, color: "#ffd94d" });
+    }
+    if (d.killed >= d.total && S.phase === "playing") endRun(true);
+  }
+
   function simUpdate(dt) {
     if (!S || S.phase !== "playing") return;
     S.time += dt;
 
+    if (S.mode === "dragon") {
+      updateDragon(dt);
+      if (S.phase !== "playing") return;
+    } else {
     var newWave = Math.floor(S.time / WAVE_LEN) + 1;
     if (newWave !== S.wave && (S.endless || newWave <= MAX_WAVE)) {
       S.wave = newWave;
@@ -4653,6 +4995,7 @@
         spawnEnemy(chooseType());
         if (effWave() >= 6 && Math.random() < 0.3) spawnEnemy(chooseType());
       }
+    }
     }
 
     // 爆炸局外 Lv.8：燃燒地面持續傷害
@@ -4745,8 +5088,9 @@
               e.slowUntil = S.time + (1.1 + owner.frostLv * 0.35) * metaFactor(owner, "frost");
               e.slowLv = owner.frostLv;
               if (hasMeta(owner, "frost", 8) && Math.random() < 0.12) {
-                e.frozenUntil = Math.max(e.frozenUntil || 0, S.time + 1);
-                e.stunUntil = Math.max(e.stunUntil || 0, S.time + 1);
+                var freezeDur = e.isDragonSeg ? 1 - DRAGON_CONTROL_RESIST : 1; // 龍控制抗性 80%
+                e.frozenUntil = Math.max(e.frozenUntil || 0, S.time + freezeDur);
+                e.stunUntil = Math.max(e.stunUntil || 0, S.time + freezeDur);
                 pushFx({ k: "burst", x: e.x, y: e.y, color: "#c9f4ff", n: 10 });
               }
             }
@@ -4867,6 +5211,7 @@
         }
       }
       en.flash = Math.max(0, en.flash - dt);
+      if (en.isDragonSeg) continue; // 節的位置由龍頭軌跡決定，不自己推進/攻擊
       var slowed = S.time < en.slowUntil;
       var slowFactor = slowed ? Math.max(0.38, 0.78 - en.slowLv * 0.09) : 1;
       var stunned = S.time < (en.stunUntil || 0);
@@ -4914,6 +5259,12 @@
     S.phase = won ? "won" : "lost";
     if (won) S.cleared = true;
     S.players.forEach(function (p) { p.choosing = false; p.choices = []; });
+    if (S.mode === "dragon" && S.dragon) {
+      pushFx({ k: "banner",
+        main: won ? "惡龍討伐成功！" : "防線被惡龍咬破",
+        sub: difficultyOf(S.difficulty).name + "難度 · 打爆 " + S.dragon.killed + " / " + S.dragon.total + " 節" });
+      return;
+    }
     pushFx({ k: "banner",
       main: won ? "守住了！" : S.endless ? "無盡結束" : "防線被攻破",
       sub: won ? difficultyOf(S.difficulty).name + "難度 · 全隊成功守滿 10 波"
@@ -4925,6 +5276,11 @@
     var fx = S.fxQueue; S.fxQueue = [];
     return {
       phase: S.phase, runId: S.runId, time: Math.round(S.time * 10) / 10, wave: S.wave, kills: S.kills,
+      mode: sanitizeMode(S.mode),
+      dragon: S.dragon ? { x: Math.round(S.dragon.x), y: Math.round(S.dragon.y),
+        angle: Math.round((S.dragon.angle || 0) * 100) / 100,
+        surge: S.dragon.surgeLeft > 0, biting: !!S.dragon.biting,
+        killed: S.dragon.killed, total: S.dragon.total } : null,
       difficulty: S.difficulty, endless: !!S.endless, speed: gameSpeed,
       fenceHp: Math.ceil(S.fenceHp), fenceMax: S.fenceMax, fenceShield: Math.ceil(S.fenceShield || 0),
       armorLives: armorLivesLeft(), armorLivesMax: armorLivesMax(),
@@ -4962,7 +5318,8 @@
                  burn: S.time < e.burnUntil ? 1 : 0,
                  poisoned: e.poisonStacks > 0 && S.time < e.poisonUntil ? 1 : 0,
                  frozen: S.time < (e.frozenUntil || 0) ? 1 : 0,
-                 voidStacks: e.voidStacks > 0 && S.time < (e.voidUntil || 0) ? e.voidStacks : 0 };
+                 voidStacks: e.voidStacks > 0 && S.time < (e.voidUntil || 0) ? e.voidStacks : 0,
+                 golden: !!e.golden, segIndex: e.segIndex || 0, isDragonSeg: !!e.isDragonSeg };
       }),
       bullets: S.bullets.map(function (b) {
         return { id: b.id, owner: b.owner, x: Math.round(b.x), y: Math.round(b.y), vx: Math.round(b.vx), vy: Math.round(b.vy), r: b.r, galeExtra: !!b.galeExtra, galeGuarantee: !!b.galeGuarantee, bounce: !!b.bounce };
@@ -5029,7 +5386,9 @@
       if (snap.phase !== "playing") soloPaused = false;
       updateSpeedUI();
     }
-    var waveTxt = snap.endless ? "無盡 · 第 " + snap.wave + " 波" : "第 " + snap.wave + " / " + MAX_WAVE + " 波";
+    var waveTxt = snap.mode === "dragon" && snap.dragon
+      ? "🐉 惡龍討伐 · 節 " + snap.dragon.killed + " / " + snap.dragon.total
+      : snap.endless ? "無盡 · 第 " + snap.wave + " 波" : "第 " + snap.wave + " / " + MAX_WAVE + " 波";
     if (hudCache.wave !== waveTxt) { hudCache.wave = waveTxt; el.hudWave.textContent = waveTxt; }
     var roomTxt = (role === "solo" ? "單人試玩" : "房間 " + roomCode) + " · " +
       difficultyOf(snap.difficulty).name + " · " + snap.players.length + " 人";
@@ -5302,12 +5661,20 @@
     el.skillSheet.classList.remove("open"); skillSheetKey = "";
     var won = snap.phase === "won";
     var endless = !!snap.endless;
+    var isDragon = snap.mode === "dragon" && !!snap.dragon;
     var diff = difficultyOf(snap.difficulty);
     var isHost = role === "host" || role === "solo";
-    var breakdown = rewardBreakdown(snap.phase, snap.wave, snap.difficulty, endless);
+    var breakdown = isDragon
+      ? dragonRewardBreakdown(won, snap.dragon.killed, snap.dragon.total, snap.difficulty)
+      : rewardBreakdown(snap.phase, snap.wave, snap.difficulty, endless);
     var reward = null;
     var progressKey = (snap.runId || currentRunId) + ":" + snap.phase;
-    if (won) {
+    if (isDragon) {
+      // 惡龍討伐勝負當下直接結算，不解鎖難度、不進無盡、不計紀錄成就
+      reward = claimDragonReward(snap.runId || currentRunId, won,
+        snap.dragon.killed, snap.dragon.total, snap.difficulty);
+      lastEndProgress[progressKey] = { newUnlock: "", newBest: false };
+    } else if (won) {
       // 通關先解鎖下一檔難度；錢錢延後結算，進入無盡時與無盡獎勵一次給齊
       if (!lastEndProgress[progressKey]) {
         lastEndProgress[progressKey] = applyClearProgress(snap.difficulty, snap.wave, false);
@@ -5340,15 +5707,30 @@
         (p.id === myId ? equipIconsBtnHtml(rowPlayer) : equipIconsHtml(rowEquip, rowMeta)) +
         '<span class="tag">Lv.' + p.level + " · 擊殺 " + p.kills + " · 技能 ×" + total + "</span></div>";
     }).join("");
-    var title = won ? "勝利！防線守住了" : endless ? "無盡結束" : "防線被攻破了";
-    var sub = won
+    var title = isDragon
+      ? (won ? "🐉 惡龍討伐成功！" : "防線被惡龍咬破了")
+      : won ? "勝利！防線守住了" : endless ? "無盡結束" : "防線被攻破了";
+    var sub = isDragon
+      ? diff.name + "難度打爆 " + snap.dragon.killed + " / " + snap.dragon.total + " 節，用時 " +
+        Math.floor((snap.time || 0) / 60) + " 分 " + Math.floor((snap.time || 0) % 60) + " 秒" +
+        (won ? "，整條惡龍被打散了！" : "，再集火金色節升等挑戰一次吧！")
+      : won
       ? diff.name + "難度全隊成功守滿 10 波，太厲害了！"
       : endless
         ? "全隊守到無盡第 " + snap.wave + " 波（" + diff.name + "難度）" +
           (best > MAX_WAVE ? "，你的最高紀錄是第 " + best + " 波" + (progress.newBest ? "，新紀錄！" : "") : "") + "。"
         : diff.name + "難度第 " + snap.wave + " 波被攻破……調整技能搭配，再挑戰一次吧！";
     var rewardHtml = "";
-    if (won) {
+    if (isDragon && reward) {
+      rewardHtml = '<div class="reward-line">' +
+        (reward.already
+          ? "本局錢錢已結算 +" + reward.amount + "（不重複領取）"
+          : "本局獲得錢錢 +" + reward.amount) +
+        '<span class="small">' + (won
+          ? "惡龍討伐通關獎勵（" + diff.name + "難度）"
+          : "依打爆節數比例結算，最多 200") +
+        " · 目前總額 " + reward.total.toLocaleString("zh-TW") + "</span></div>";
+    } else if (won) {
       rewardHtml = '<div class="reward-line">通關錢錢待結算 +' + breakdown.amount +
         "（" + diff.name + "難度 ×" + diff.reward + "）" +
         '<span class="small">進入無盡後，每守滿一波再 +' +
@@ -5393,29 +5775,36 @@
         "<h2>" + title + "</h2>" +
         '<p class="sub">' + sub + "</p>" +
         '<div class="result-grid">' +
-          '<div class="result-cell"><div class="v">' + (endless ? "無盡 " + snap.wave : snap.wave + " / " + MAX_WAVE) + '</div><div class="k">抵達波次</div></div>' +
-          '<div class="result-cell"><div class="v">' + snap.kills + '</div><div class="k">全隊擊殺</div></div>' +
+          '<div class="result-cell"><div class="v">' + (isDragon
+              ? snap.dragon.killed + " / " + snap.dragon.total
+              : endless ? "無盡 " + snap.wave : snap.wave + " / " + MAX_WAVE) +
+            '</div><div class="k">' + (isDragon ? "打爆龍節" : "抵達波次") + '</div></div>' +
+          '<div class="result-cell"><div class="v">' + (isDragon
+              ? Math.floor((snap.time || 0) / 60) + ":" + ("0" + Math.floor((snap.time || 0) % 60)).slice(-2)
+              : snap.kills) + '</div><div class="k">' + (isDragon ? "用時" : "全隊擊殺") + '</div></div>' +
           '<div class="result-cell"><div class="v">' + diff.name + '</div><div class="k">難度 · ' + snap.players.length + " 人</div></div>" +
         "</div>" +
         unlockHtml + rewardHtml + recordsHtml +
         '<div class="player-list">' + rows + "</div>" +
         prepActionsHtml() +
         '<div class="stack">' +
-          (won && isHost
+          (won && isHost && !isDragon
             ? '<button class="big-btn btn-green" id="btnEndless" type="button">進入無盡模式（第 11 波起）</button>'
             : "") +
           (isHost
-            ? '<button class="big-btn" id="btnAgain" type="button">' + (won ? "結算並再來一局（全隊同步）" : "再來一局（全隊同步）") + "</button>"
+            ? '<button class="big-btn" id="btnAgain" type="button">' + (isDragon ? "再討伐一次（全隊同步）" : won ? "結算並再來一局（全隊同步）" : "再來一局（全隊同步）") + "</button>"
             : '<div class="status-line" id="statusLine">' +
-              (won ? "等待房主決定：進入無盡模式，或結算離開…" : "等待房主決定是否再來一局…") + "</div>") +
+              (isDragon ? "等待房主決定是否再討伐一次…"
+                : won ? "等待房主決定：進入無盡模式，或結算離開…" : "等待房主決定是否再來一局…") + "</div>") +
           (role === "solo"
-            ? '<button class="ghost-btn" id="btnEndHome" type="button">' + (won ? "結算並回首頁" : "回首頁") + "</button>"
-            : '<button class="ghost-btn" id="btnEndLobby" type="button">' + (won ? "結算並回大廳" : "回大廳") + "</button>") +
+            ? '<button class="ghost-btn" id="btnEndHome" type="button">' + (won && !isDragon ? "結算並回首頁" : "回首頁") + "</button>"
+            : '<button class="ghost-btn" id="btnEndLobby" type="button">' + (won && !isDragon ? "結算並回大廳" : "回大廳") + "</button>") +
         "</div>" +
       "</div>"
     );
     bindPrepButtons();
     function settleWon() {
+      if (isDragon) return null; // 已在結算畫面開啟時直接結算
       return won ? claimRewardForRun(snap.runId || currentRunId, "won", snap.wave, snap.difficulty, false) : null;
     }
     var endlessBtn = $("btnEndless");
@@ -5817,7 +6206,118 @@
     }
   }
 
+  function drawDragonSegment(e, x, y, now) {
+    var pulse = e.golden ? 1 + Math.sin(now * 6 + e.seed) * 0.06 : 1;
+    var r = e.r * pulse;
+    ctx.fillStyle = "rgba(60,40,20,.25)";
+    ctx.beginPath(); ctx.ellipse(x, y + r * 0.92, r * 0.85, r * 0.30, 0, 0, Math.PI * 2); ctx.fill();
+    if (e.golden) {
+      ctx.save();
+      ctx.shadowColor = "rgba(255,217,77,.95)"; ctx.shadowBlur = 18;
+      circle(x, y, r + 3, "rgba(255,217,77,.35)");
+      ctx.restore();
+    }
+    var grad = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.2, x, y, r);
+    if (e.flash) { grad.addColorStop(0, "#ffffff"); grad.addColorStop(1, "#ffffff"); }
+    else if (e.golden) { grad.addColorStop(0, "#fff3b0"); grad.addColorStop(0.55, "#ffd94d"); grad.addColorStop(1, "#d97706"); }
+    else {
+      var hueShift = ((e.segIndex || 1) % 6) / 6;
+      grad.addColorStop(0, hueShift < 0.5 ? "#c084fc" : "#f0abfc");
+      grad.addColorStop(0.55, "#9333ea");
+      grad.addColorStop(1, "#581c87");
+    }
+    circle(x, y, r, grad);
+    // 鱗片弧紋
+    ctx.strokeStyle = e.golden ? "rgba(146,64,14,.55)" : "rgba(46,16,101,.55)";
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(x, y, r * 0.68, 0.3, Math.PI - 0.3); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y, r * 0.42, Math.PI + 0.3, Math.PI * 2 - 0.3); ctx.stroke();
+    // 背鰭
+    ctx.fillStyle = e.golden ? "#f59e0b" : "#7e22ce";
+    ctx.beginPath();
+    ctx.moveTo(x - 6, y - r + 3); ctx.lineTo(x, y - r - 9); ctx.lineTo(x + 6, y - r + 3);
+    ctx.closePath(); ctx.fill();
+    if (e.golden) {
+      ctx.fillStyle = "#92400e";
+      ctx.font = "900 13px 'Noto Sans TC', sans-serif";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("★", x, y - r - 13);
+    }
+    if (e.slowed) {
+      ctx.strokeStyle = "rgba(143,232,255,.85)"; ctx.lineWidth = 2.5;
+      circle(x, y, r + 4, null); ctx.stroke();
+    }
+    if (e.burn) {
+      circle(x - r * 0.4, y - r * 0.85, 5, "rgba(255,107,53,.92)");
+      circle(x + r * 0.35, y - r * 0.95, 6, "rgba(255,157,92,.95)");
+    }
+    if (e.poisoned) {
+      circle(x - r * 0.6, y - r * 0.5, 4, "rgba(163,230,53,.9)");
+      circle(x + r * 0.62, y - r * 0.3, 3.2, "rgba(132,204,22,.9)");
+    }
+  }
+  function drawDragonHead(dg, x, y, now) {
+    var surge = !!dg.surge;
+    var ang = dg.angle || 0;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(-ang); // angle 以正下方為 0，繪製座標轉成朝向
+    ctx.fillStyle = "rgba(60,40,20,.28)";
+    ctx.beginPath(); ctx.ellipse(0, 26, 30, 9, 0, 0, Math.PI * 2); ctx.fill();
+    if (surge) {
+      ctx.save();
+      ctx.shadowColor = "rgba(255,80,40,.95)"; ctx.shadowBlur = 22;
+      circle(0, 0, 34, "rgba(255,80,40,.28)");
+      ctx.restore();
+    }
+    // 角
+    ctx.fillStyle = "#f5e6c8";
+    [-1, 1].forEach(function (side) {
+      ctx.beginPath();
+      ctx.moveTo(side * 14, -18);
+      ctx.quadraticCurveTo(side * 30, -34, side * 26, -50);
+      ctx.quadraticCurveTo(side * 18, -34, side * 6, -24);
+      ctx.closePath(); ctx.fill();
+    });
+    // 頭
+    var grad = ctx.createRadialGradient(-9, -11, 6, 0, 0, 34);
+    grad.addColorStop(0, surge ? "#fca5a5" : "#e9d5ff");
+    grad.addColorStop(0.55, surge ? "#dc2626" : "#9333ea");
+    grad.addColorStop(1, surge ? "#7f1d1d" : "#581c87");
+    ctx.fillStyle = grad;
+    ctx.beginPath(); ctx.ellipse(0, 0, 27, 31, 0, 0, Math.PI * 2); ctx.fill();
+    // 口鼻
+    ctx.fillStyle = surge ? "#991b1b" : "#7e22ce";
+    ctx.beginPath(); ctx.ellipse(0, 20, 17, 13, 0, 0, Math.PI * 2); ctx.fill();
+    circle(-7, 24, 2.6, "#2e1065"); circle(7, 24, 2.6, "#2e1065");
+    // 牙齒
+    ctx.fillStyle = "#ffffff";
+    [-11, -4, 4, 11].forEach(function (dx) {
+      ctx.beginPath();
+      ctx.moveTo(dx - 2.6, 29); ctx.lineTo(dx, 37); ctx.lineTo(dx + 2.6, 29);
+      ctx.closePath(); ctx.fill();
+    });
+    // 眼睛（暴衝發紅）
+    [-1, 1].forEach(function (side) {
+      circle(side * 12, -4, 6.4, "#ffffff");
+      circle(side * 12, -2.4, 3.4, surge ? "#ff1f1f" : "#263238");
+      ctx.strokeStyle = "rgba(46,16,101,.8)"; ctx.lineWidth = 3; ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(side * 5, -13); ctx.lineTo(side * 18, -9); ctx.stroke();
+    });
+    // 鬍鬚
+    ctx.strokeStyle = surge ? "#fecaca" : "#e9d5ff"; ctx.lineWidth = 2.6; ctx.lineCap = "round";
+    [-1, 1].forEach(function (side) {
+      var sway = Math.sin(now * 5 + side) * 3;
+      ctx.beginPath();
+      ctx.moveTo(side * 15, 18);
+      ctx.quadraticCurveTo(side * 34, 22 + sway, side * 40, 8 + sway);
+      ctx.stroke();
+    });
+    ctx.restore();
+  }
   function drawEnemy(e, x, y, now) {
+    if (e.type === "dragonseg" || e.isDragonSeg) { drawDragonSegment(e, x, y, now); return; }
     var bob = Math.sin(now * 6 + e.seed) * 2.2;
     var yy = y + bob;
     // 影子
@@ -5944,6 +6444,18 @@
 
   // 血條獨立成最上層繪製（在所有特效之後），任何特效不遮血條
   function drawEnemyHpBar(e, x, y, now) {
+    if (e.type === "dragonseg" || e.isDragonSeg) {
+      // 節血量數字寫在節上（最上層），金色節數字深色保可讀
+      ctx.font = "900 " + (e.golden ? 13 : 12) + "px 'Noto Sans TC', sans-serif";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.lineWidth = 3; ctx.strokeStyle = e.golden ? "rgba(255,243,176,.85)" : "rgba(30,10,50,.78)";
+      ctx.lineJoin = "round";
+      var segTxt = fmtNum(Math.max(0, e.hp));
+      ctx.strokeText(segTxt, x, y + 1);
+      ctx.fillStyle = e.golden ? "#7c2d12" : "#ffffff";
+      ctx.fillText(segTxt, x, y + 1);
+      return;
+    }
     var yy = y + Math.sin(now * 6 + e.seed) * 2.2;
     var bw = Math.max(38, e.r * 1.9), pct = clamp(e.hp / e.maxHp, 0, 1);
     if (pct < 1) {
@@ -6134,6 +6646,12 @@
         drawEnemy(e, pos.x, pos.y, now);
         hpBars.push({ e: e, x: pos.x, y: pos.y });
       });
+      // 惡龍龍頭（無血量，畫在節之上、子彈之下）
+      if (snap.mode === "dragon" && snap.dragon) {
+        var dgPos = (role === "guest") ? smoothPos("dg", 1, snap.dragon.x, snap.dragon.y, dt) : snap.dragon;
+        seen["dg1"] = true;
+        drawDragonHead(snap.dragon, dgPos.x, dgPos.y, now);
+      }
       // 子彈（顏色依持有者已啟動的屬性，多屬性時不同子彈輪流呈現各屬性色）
       var elemColors = {};
       snap.players.forEach(function (p) {
@@ -6424,6 +6942,7 @@
           achievements: sanitizeAchievements(metaSave.achievements)
         },
         runId: currentRunId,
+        mode: roomMode, selectedMode: selectedMode,
         difficulty: roomDifficulty, selectedDifficulty: selectedDifficulty,
         unlockedDifficulty: metaSave.unlockedDifficulty || 0,
         bestEndlessWave: metaSave.bestEndlessWave || 0,
@@ -6433,6 +6952,7 @@
         }),
         snap: snap ? {
           phase: snap.phase, runId: snap.runId || "", wave: snap.wave, kills: snap.kills,
+          mode: sanitizeMode(snap.mode), dragon: snap.dragon || null,
           difficulty: snap.difficulty, endless: !!snap.endless, speed: sanitizeSpeed(snap.speed), time: snap.time,
           fenceHp: snap.fenceHp, fenceMax: snap.fenceMax, fenceShield: snap.fenceShield || 0,
           armorLives: snap.armorLives || 0, armorLivesMax: snap.armorLivesMax || 0,
@@ -6441,7 +6961,7 @@
           zones: (snap.zones || []).length,
           gravityFields: (snap.gravityFields || []).map(function (g) { return { id: g.id, x: g.x, y: g.y, r: g.r, remain: g.remain }; }),
           enemies: snap.enemies.length,
-          enemiesList: snap.enemies.map(function (e) { return { id: e.id, type: e.type, x: e.x, y: e.y, hp: e.hp, maxHp: e.maxHp, burn: !!e.burn, poisoned: !!e.poisoned, slowed: !!e.slowed, voidStacks: e.voidStacks || 0 }; }),
+          enemiesList: snap.enemies.map(function (e) { return { id: e.id, type: e.type, x: e.x, y: e.y, hp: e.hp, maxHp: e.maxHp, burn: !!e.burn, poisoned: !!e.poisoned, slowed: !!e.slowed, voidStacks: e.voidStacks || 0, golden: !!e.golden, segIndex: e.segIndex || 0 }; }),
           bullets: snap.bullets.map(function (b) { return { owner: b.owner, x: b.x, y: b.y, vx: b.vx, vy: b.vy, galeExtra: !!b.galeExtra, galeGuarantee: !!b.galeGuarantee, bounce: !!b.bounce }; }),
           players: snap.players.map(function (p) {
             return { id: p.id, name: p.name, x: p.x, level: p.level, xp: p.xp, xpNext: p.xpNext, choosing: p.choosing, online: p.online, choices: p.choices, skillCounts: p.skillCounts,
@@ -6489,6 +7009,47 @@
     },
     spawn: function (type) { if (S) spawnEnemy(type || "slime"); },
     solo: function () { startSolo(); },
+    setMode: function (mode) { selectedMode = sanitizeMode(mode); roomMode = selectedMode; return roomMode; },
+    dragon: function () {
+      if (!S || !S.dragon) return null;
+      var d = S.dragon;
+      return { x: Math.round(d.x * 10) / 10, y: Math.round(d.y * 10) / 10, angle: d.angle,
+        total: d.total, killed: d.killed, surgeCd: Math.round(d.surgeCd * 100) / 100,
+        surgeLeft: Math.round(d.surgeLeft * 100) / 100, biteCd: Math.round(d.biteCd * 100) / 100,
+        biting: !!d.biting, retreatLeft: Math.round(d.retreatLeft * 10) / 10,
+        speed: d.speed, bite: d.bite, slowFactor: dragonSlowFactor(d),
+        trailLength: Math.round(dragonTrailLength(d)),
+        enteredAlive: dragonEnteredAlive(d).length, allClear: dragonAllClear(d),
+        segments: d.segments.map(function (e) {
+          return { id: e.id, segIndex: e.segIndex, golden: !!e.golden, entered: !!e.entered,
+            dead: !!e.dead, x: Math.round(e.x), y: Math.round(e.y),
+            hp: Math.round(e.hp * 10) / 10, maxHp: Math.round(e.maxHp * 10) / 10, xp: e.xp };
+        }) };
+    },
+    dragonTune: function (props) {
+      if (!S || !S.dragon || !props) return null;
+      var d = S.dragon;
+      ["x", "y", "angle", "dirTimer", "surgeCd", "surgeLeft", "biteCd", "retreatLeft"].forEach(function (k) {
+        if (typeof props[k] === "number") d[k] = props[k];
+      });
+      if (typeof props.trailLength === "number") {
+        // 重建直線軌跡（測試用）：龍頭在 (x,y)，軌跡往上延伸 trailLength
+        d.trail = [{ x: d.x, y: d.y - props.trailLength, cum: 0 }, { x: d.x, y: d.y, cum: props.trailLength }];
+      }
+      return { x: d.x, y: d.y, surgeCd: d.surgeCd, biteCd: d.biteCd };
+    },
+    dragonHurt: function (segIndex, dmg, playerId) {
+      if (!S || !S.dragon) return null;
+      var e = null;
+      S.dragon.segments.forEach(function (x) { if (x.segIndex === segIndex) e = x; });
+      var pl = simPlayer(playerId || myId);
+      if (!e || !pl) return null;
+      var res = damageEnemy(e, dmg || 999999, pl, { noCrit: true, noKnock: true, source: "test" });
+      return { killed: res.killed, hp: Math.round(e.hp), dragonKilled: S.dragon.killed, phase: S.phase };
+    },
+    dragonRewardCalc: function (won, killed, total, diffIdx) {
+      return dragonRewardBreakdown(won, killed, total, diffIdx);
+    },
     toggleSpeed: function () { toggleGameSpeed(); return gameSpeed; },
     setSpeed: function (v) { if (canControlSpeed()) { setGameSpeed(v); if (role === "host") broadcast({ t: "speed", speed: gameSpeed }); } return gameSpeed; },
     togglePause: function () { toggleSoloPause(); return soloPaused; },
@@ -6602,11 +7163,12 @@
       return {
         runId: decoded.runId, fenceShield: decoded.fenceShield, zones: decoded.zones.length,
         gravityFields: (decoded.gravityFields || []).length,
-        enemies: decoded.enemies.map(function (e) { return { id: e.id, voidStacks: e.voidStacks || 0 }; }),
+        enemies: decoded.enemies.map(function (e) { return { id: e.id, type: e.type, voidStacks: e.voidStacks || 0, golden: !!e.golden, segIndex: e.segIndex || 0 }; }),
         bullets: decoded.bullets.map(function (b) { return { bounce: !!b.bounce }; }),
         armorLives: decoded.armorLives, armorLivesMax: decoded.armorLivesMax,
         fenceInvuln: decoded.fenceInvuln, armorSaveUsed: decoded.armorSaveUsed,
         difficulty: decoded.difficulty, endless: decoded.endless, speed: decoded.speed,
+        mode: decoded.mode, dragon: decoded.dragon,
         players: decoded.players.map(function (p) {
           return { id: p.id, meta: p.meta, basicAtkBonus: p.basicAtkBonus, equip: p.equip, galeHitCount: p.galeHitCount || 0, galeStillActive: !!p.galeStillActive,
             elemLv: { resonance: p.resonanceLv || 0, void: p.voidLv || 0, gravity: p.gravityLv || 0, bounce: p.bounceLv || 0 } };
@@ -6651,7 +7213,8 @@
             burnStacks: e.burnStacks || 0, burnMax: e.burnMax || 0, burnOwner: e.burnOwner || 0,
             poisonStacks: e.poisonStacks || 0, poisonMax: e.poisonMax || 0, poisonOwner: e.poisonOwner || 0,
             burnAcc: Math.round((e.burnAcc || 0) * 1000) / 1000, poisonAcc: Math.round((e.poisonAcc || 0) * 1000) / 1000,
-            voidStacks: e.voidStacks || 0, voidPer: e.voidPer || 0, voidBurstUsed: !!e.voidBurstUsed };
+            voidStacks: e.voidStacks || 0, voidPer: e.voidPer || 0, voidBurstUsed: !!e.voidBurstUsed,
+            golden: !!e.golden, segIndex: e.segIndex || 0, entered: !!e.entered };
         }) : [],
         players: S ? S.players.map(function (p) {
           return { id: p.id, atk: Math.round(p.atk), crit: p.crit, flameLv: p.flameLv, poisonLv: p.poisonLv, galeLv: p.galeLv || 0,
