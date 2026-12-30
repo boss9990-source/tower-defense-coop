@@ -1484,11 +1484,12 @@
      只有節有血量，越後面的節越硬，陸續從畫面外進場；
      龍頭嚴格沿回字形矩形螺旋軌跡移動（弧長 s 為唯一狀態，前進 s 增、
      後退 s 減，座標由軌跡函數決定，不偏離、不切西瓜），定時暴衝；
-     龍頭後的節死亡時，龍頭在 2 秒內沿軌跡退回節的位置；
+     任一節死亡造成缺口時，缺口前方所有存活節與龍頭在 2 秒內沿軌跡
+     後退一節距離補滿缺口（龍保持完整一條，未進場節不動）；
      場上節全清但還有節未進場時，龍頭停衝停咬、沿軌跡後退追尋節；
      龍頭到防線每 2 秒咬固定傷害；控制抗性 80%（緩速/擊退/定身/拉力只剩 20%）。 */
-  var DRAGON_TOTALS = [60, 75, 90];        // 總節數（普通/精英/噩夢）
-  var DRAGON_SPEEDS = [28, 34, 42];        // 龍頭推進速度 距離/秒
+  var DRAGON_TOTALS = [100, 115, 130];        // 總節數（普通/精英/噩夢）
+  var DRAGON_SPEEDS = [36, 44, 54];        // 龍頭推進速度 距離/秒
   var DRAGON_BITES = [100, 300, 500];      // 每 2 秒咬防線固定傷害
   var DRAGON_WIN_REWARDS = [450, 788, 1350];
   var DRAGON_SEG_GAP = 36;                 // 節間距（也是打爆一節龍頭退後的距離）
@@ -2410,7 +2411,7 @@
           '<div class="status-line" id="saveStatus"></div>' +
         "</div>" +
         '<div class="stack"><button class="big-btn" id="btnMetaBack" type="button">返回首頁</button></div>' +
-        '<div class="version-line" style="text-align:center">v2026-12-30.5 · 彈跳穿透轉次數</div>' +
+        '<div class="version-line" style="text-align:center">v2026-12-30.6 · 惡龍節數與缺口補上</div>' +
       "</div>"
     );
     el.screen.scrollTop = oldScroll;
@@ -2869,7 +2870,7 @@
         '<div class="meta-group-title">成就</div>' +
         '<div class="ach-list">' + achHtml + "</div>" +
         '<div class="stack"><button class="big-btn" id="btnRecordsBack" type="button">返回首頁</button></div>' +
-        '<div class="version-line" style="text-align:center">v2026-12-30.5 · 彈跳穿透轉次數</div>' +
+        '<div class="version-line" style="text-align:center">v2026-12-30.6 · 惡龍節數與缺口補上</div>' +
       "</div>"
     );
     $("btnRecordsBack").addEventListener("click", function () {
@@ -2892,7 +2893,7 @@
         '<p class="sub">2 到 4 人各控一座砲台，共享一條防線。<br>守滿 10 波就勝利，每 4 波有 Boss 來襲，通關後還能挑戰無盡模式！</p>' +
         '<div class="equip-head"><span class="t">模式</span><span class="c">房主可在大廳再改</span></div>' +
         modeHtml("home") +
-        '<p class="equip-sub">惡龍討伐：龍頭打不死、沿回字形螺旋路線推進，打爆全部龍節勝利；龍頭後的節死亡時龍頭在 2 秒內沿軌跡退回節的位置，場上節全清時龍頭會退回尋找龍節，金色經驗節優先集火。單人與聯機都能玩，裝備與局外強化沿用。</p>' +
+        '<p class="equip-sub">惡龍討伐：龍頭打不死、沿回字形螺旋路線推進，打爆全部龍節勝利；任一節死亡時缺口前方的節與龍頭會在 2 秒內後退補滿缺口，場上節全清時龍頭會退回尋找龍節，金色經驗節優先集火。單人與聯機都能玩，裝備與局外強化沿用。</p>' +
         '<div class="equip-head"><span class="t">難度（單人／開房預設）</span><span class="c">房主可在大廳再改</span></div>' +
         difficultyHtml("home") +
         '<p class="equip-sub">普通通關解鎖精英、精英通關解鎖噩夢；難度越高怪物越強、錢錢越多。加入朋友房間時不用解鎖，也能跟房主打高難度，通關一樣解鎖下一檔。</p>' +
@@ -2927,10 +2928,10 @@
           '<div class="row"><span class="dot">3</span><span>擊殺得<b>經驗</b>（多人時非擊殺者也獲得一半經驗，避免弱者沒體驗），每人獨立升等三選一技能：卡池是 8 張通用強化＋你裝備的 3 種屬性卡。不喜歡可按<b>洗牌</b>換一組（新三個不會跟上一組重複）；選技能只停自己的砲台，隊友繼續打。選過的技能會顯示在<b>右上角技能欄</b>，點圖示可看目前效果。</span></div>' +
           '<div class="row"><span class="dot">4</span><span>怪物碰到防線會攻擊<b>共享防線</b>，血量歸零全隊失敗。</span></div>' +
           '<div class="row"><span class="dot">5</span><span>每局依到達波數獲得<b>錢錢</b>，普通通關 800、精英 1400、噩夢 2400。用錢錢在「技能卡強化」把 21 張卡升到 Lv.15（首頁、大廳、結算畫面都能開）；每升 4 級解鎖特殊強化，任何卡升級也會增加普攻攻擊力。</span></div>' +
-          '<div class="row"><span class="dot">🐉</span><span><b>惡龍討伐</b>：龍頭沒有血量打不死，沿回字形矩形螺旋路線推進（外圈→內圈→中央下衝）、定時暴衝；只有龍節有血量，越後面的節越硬、陸續進場。<b>龍頭嚴格沿軌跡移動；龍頭後的節死亡時，龍頭在 2 秒內沿軌跡退回節的位置；場上節全清時龍頭停衝停咬、退回尋找還沒進場的節</b>；金色經驗節血量 3 倍、經驗 10 倍，優先集火。龍頭到防線每 2 秒咬一口（普通 100／精英 300／噩夢 500），控制效果對龍只剩 20%。全部節打完勝利，通關錢錢普通 450／精英 788／噩夢 1350。</span></div>' +
+          '<div class="row"><span class="dot">🐉</span><span><b>惡龍討伐</b>：龍頭沒有血量打不死，沿回字形矩形螺旋路線推進（外圈→內圈→中央下衝）、定時暴衝；只有龍節有血量，越後面的節越硬、陸續進場。<b>龍頭嚴格沿軌跡移動；任一節死亡造成缺口時，缺口前方的節與龍頭在 2 秒內沿軌跡後退一節距離補滿缺口；場上節全清時龍頭停衝停咬、退回尋找還沒進場的節</b>；金色經驗節血量 3 倍、經驗 10 倍，優先集火。龍頭到防線每 2 秒咬一口（普通 100／精英 300／噩夢 500），控制效果對龍只剩 20%。全部節打完勝利，通關錢錢普通 450／精英 788／噩夢 1350。</span></div>' +
           '<div class="row"><span class="dot">6</span><span><b>難度與無盡</b>：普通通關解鎖精英、精英通關解鎖噩夢，房主在大廳選難度。通關 10 波後可選<b>進入無盡</b>，第 11 波起怪物持續變強、每 4 波 Boss，看全隊能守到第幾波；無盡每守滿一波 +120 錢錢（依難度倍率），結束時一次結算。</span></div>' +
         "</div>" +
-        '<div class="version-line">v2026-12-30.5 · 彈跳穿透轉次數</div>' +
+        '<div class="version-line">v2026-12-30.6 · 惡龍節數與缺口補上</div>' +
       "</div>"
     );
     Array.prototype.forEach.call(document.querySelectorAll("#equipGrid .equip-card"), function (card) {
@@ -3486,7 +3487,7 @@
           Math.ceil(e.hp), Math.ceil(e.maxHp), r3(e.flash), r3(e.slowed), r3(e.seed),
           e.burn ? 1 : 0, e.poisoned ? 1 : 0, e.frozen ? 1 : 0,
           Math.max(0, Math.min(5, Math.floor(+e.voidStacks || 0))),
-          e.golden ? 1 : 0, e.segIndex || 0];
+          e.golden ? 1 : 0, e.segIndex || 0, r1(e.s || 0)];
       }),
       bu: s.bullets.map(function (b) { return [b.id, b.owner, Math.round(b.x), Math.round(b.y), Math.round(b.vx), Math.round(b.vy), b.r, b.galeGuarantee ? 2 : b.galeExtra ? 1 : 0, b.bounce ? 1 : 0]; }),
       or: s.orbs.map(function (o) { return [o.id, o.owner, Math.round(o.x), Math.round(o.y)]; }),
@@ -3537,7 +3538,8 @@
           hp: a[5], maxHp: a[6], flash: a[7], slowed: a[8], seed: a[9],
           burn: !!a[10], poisoned: !!a[11], frozen: !!a[12],
           voidStacks: Math.max(0, Math.min(5, Math.floor(+a[13] || 0))),
-          golden: !!a[14], segIndex: a[15] || 0, isDragonSeg: ENEMY_ORDER[a[1]] === "dragonseg" };
+          golden: !!a[14], segIndex: a[15] || 0, s: a[16] || 0,
+          isDragonSeg: ENEMY_ORDER[a[1]] === "dragonseg" };
       }),
       bullets: (c.bu || []).map(function (a) {
         return { id: a[0], owner: a[1], x: a[2], y: a[3], vx: a[4], vy: a[5], r: a[6], galeExtra: a[7] >= 1, galeGuarantee: a[7] >= 2, bounce: !!a[8] };
@@ -4796,8 +4798,9 @@
      龍頭與節都以回字形矩形螺旋軌跡的弧長 s 為唯一位置狀態：座標由
      dragonPathPos(s) 查表決定，前進 s 增加、後退 s 減少，嚴格貼軌跡、
      不切西瓜。節在軌跡上依序跟隨（間距 36），s 太小（還在畫面外）的節
-     未進場；節留缺口、後面節不補位。龍頭後的節死亡時，龍頭沿軌跡快速
-     退回節的位置（目標 1.4 秒、保證 2 秒內抵達）。節是一般怪物單位
+     未進場；任一節死亡造成缺口時，缺口前方（靠龍頭側）所有存活節與
+     龍頭沿軌跡後退一節距離補滿缺口（目標 1.4 秒、保證 2 秒內抵達，
+     未進場節不動），龍保持完整一條。節是一般怪物單位
      （isDragonSeg），進場後才加入 S.enemies 吃所有技能；龍頭不在
      enemies 內，子彈穿過不擋彈。 */
   var DRAGON_PATH_START = { x: W / 2, y: -40 };
@@ -4902,7 +4905,7 @@
         seed: Math.random() * 100, knock: 0, stunUntil: 0, earthKbUntil: 0, dead: false,
         frozenUntil: 0, burnAge: 0, lastAtkOwner: 0, atkCombo: 0,
         voidStacks: 0, voidUntil: 0, voidPer: 0, voidBurstUsed: false, gravityDmgUntil: 0,
-        entered: false
+        entered: false, retreatTargetS: null, retreatSpeed: 0
       });
     }
     sim.dragon = {
@@ -4946,6 +4949,33 @@
     var dist = d.s - d.retreatTargetS;
     d.retreatSpeed = Math.max(DRAGON_RETREAT_MIN_SPEED, dist / DRAGON_RETREAT_TIME);
     d.biting = false;
+  }
+  function dragonQueueSegmentRetreat(e, amount) {
+    // 缺口補位：前方節沿軌跡後退 amount；連續死亡累計目標、重新計時保證 2 秒內補上
+    if (!e || e.dead || !(amount > 0)) return;
+    var base = e.retreatTargetS === null ? e.s : e.retreatTargetS;
+    e.retreatTargetS = base - amount;
+    var dist = e.s - e.retreatTargetS;
+    e.retreatSpeed = Math.max(DRAGON_RETREAT_MIN_SPEED, dist / DRAGON_RETREAT_TIME);
+  }
+  function dragonAnimateSegmentRetreats(d, dt) {
+    var active = false;
+    d.segments.forEach(function (e) {
+      if (e.dead || e.retreatTargetS === null) return;
+      if (e.s > e.retreatTargetS) {
+        active = true;
+        e.s = Math.max(e.retreatTargetS, e.s - e.retreatSpeed * dt);
+        if (e.s <= e.retreatTargetS + 0.001) {
+          e.s = e.retreatTargetS;
+          e.retreatTargetS = null;
+          e.retreatSpeed = 0;
+        }
+      } else {
+        e.retreatTargetS = null;
+        e.retreatSpeed = 0;
+      }
+    });
+    return active;
   }
   function dragonPushBack(amount) {
     // 大地擊退/重力拉力（已乘控制抗性）轉成龍頭沿軌跡退後
@@ -4993,20 +5023,24 @@
       // 退到下一節身後一節距離（節留在原地，龍頭退回去接牠），2 秒內抵達
       dragonSetRetreatTarget(d, nextSeg.s + DRAGON_SEG_GAP);
     }
-    // 退回：節死亡/追尋/擊退觸發，沿軌跡快速滑退，保證 2 秒內抵達目標
-    if (d.retreatTargetS !== null && d.s > d.retreatTargetS) {
-      var distLeft = d.s - d.retreatTargetS;
-      var step = Math.min(distLeft, d.retreatSpeed * dt);
-      d.s -= step;
-      d.biting = false;
-      dragonSyncHeadPos(d, true);
-      if (d.s <= d.retreatTargetS + 0.001) {
-        d.s = d.retreatTargetS;
-        d.retreatTargetS = null;
-        d.retreatSpeed = 0;
-        d.seeking = false;
-        dragonSyncHeadPos(d, false);
+    // 退回：缺口補位/追尋/擊退觸發，龍頭與前方節沿軌跡快速滑退，
+    // 保證 2 秒內抵達目標；退回期間不前進、不咬防線
+    var segRetreating = dragonAnimateSegmentRetreats(d, dt);
+    if ((d.retreatTargetS !== null && d.s > d.retreatTargetS) || segRetreating) {
+      if (d.retreatTargetS !== null && d.s > d.retreatTargetS) {
+        var distLeft = d.s - d.retreatTargetS;
+        var step = Math.min(distLeft, d.retreatSpeed * dt);
+        d.s -= step;
+        dragonSyncHeadPos(d, true);
+        if (d.s <= d.retreatTargetS + 0.001) {
+          d.s = d.retreatTargetS;
+          d.retreatTargetS = null;
+          d.retreatSpeed = 0;
+          d.seeking = false;
+          dragonSyncHeadPos(d, false);
+        }
       }
+      d.biting = false;
       syncDragonSegments(d);
       return;
     }
@@ -5075,11 +5109,18 @@
     d.killed++;
     d.biteCd = 2;
     d.biting = false;
-    // 龍頭後的節死亡：龍頭沿軌跡退回節的位置（下一存活節身後一節距離，
-    // 即死亡節原位置），2 秒內抵達；連續死亡時目標更新、重新計時保證抵達。
-    var next = dragonNextAlive(d);
-    if (next) dragonSetRetreatTarget(d, next.s + DRAGON_SEG_GAP);
-    else dragonSetRetreatTarget(d, e.s);
+    // 缺口自動補上：缺口前方（靠龍頭側）所有已進場存活節與龍頭，
+    // 全部沿軌跡後退一節距離補滿缺口，2 秒內完成；未進場節不動。
+    // 連續多節死亡時後退目標累計、重新計時。節序號/血量/金色身分不變。
+    e.retreatTargetS = null;
+    e.retreatSpeed = 0;
+    d.segments.forEach(function (seg) {
+      if (!seg.dead && seg.entered && seg.segIndex < e.segIndex) {
+        dragonQueueSegmentRetreat(seg, DRAGON_SEG_GAP);
+      }
+    });
+    var headBase = d.retreatTargetS === null ? d.s : d.retreatTargetS;
+    dragonSetRetreatTarget(d, headBase - DRAGON_SEG_GAP);
     if (e.golden) {
       pushFx({ k: "floater", x: clamp(e.x, 80, W - 80), y: Math.max(40, e.y - 30),
         text: "金色經驗節！", color: "#ffd94d", size: 18 });
@@ -5455,7 +5496,8 @@
                  poisoned: e.poisonStacks > 0 && S.time < e.poisonUntil ? 1 : 0,
                  frozen: S.time < (e.frozenUntil || 0) ? 1 : 0,
                  voidStacks: e.voidStacks > 0 && S.time < (e.voidUntil || 0) ? e.voidStacks : 0,
-                 golden: !!e.golden, segIndex: e.segIndex || 0, isDragonSeg: !!e.isDragonSeg };
+                 golden: !!e.golden, segIndex: e.segIndex || 0, s: Math.round((e.s || 0) * 10) / 10,
+                 isDragonSeg: !!e.isDragonSeg };
       }),
       bullets: S.bullets.map(function (b) {
         return { id: b.id, owner: b.owner, x: Math.round(b.x), y: Math.round(b.y), vx: Math.round(b.vx), vy: Math.round(b.vy), r: b.r, galeExtra: !!b.galeExtra, galeGuarantee: !!b.galeGuarantee, bounce: !!b.bounce };
@@ -7163,6 +7205,8 @@
           return { id: e.id, segIndex: e.segIndex, golden: !!e.golden, entered: !!e.entered,
             dead: !!e.dead, x: Math.round(e.x), y: Math.round(e.y),
             s: Math.round(e.s * 10) / 10,
+            retreatTargetS: e.retreatTargetS === null || e.retreatTargetS === undefined ? null
+              : Math.round(e.retreatTargetS * 10) / 10,
             hp: Math.round(e.hp * 10) / 10, maxHp: Math.round(e.maxHp * 10) / 10, xp: e.xp };
         }) };
     },
@@ -7182,7 +7226,10 @@
         d.s = props.s;
         d.retreatTargetS = null; d.retreatSpeed = 0; d.seeking = false; d.biting = false;
         var lag = typeof props.segLag === "number" ? props.segLag : 0;
-        d.segments.forEach(function (e) { e.s = d.s - e.segIndex * DRAGON_SEG_GAP - lag; });
+        d.segments.forEach(function (e) {
+          e.s = d.s - e.segIndex * DRAGON_SEG_GAP - lag;
+          e.retreatTargetS = null; e.retreatSpeed = 0;
+        });
         dragonSyncHeadPos(d, false);
         syncDragonSegments(d);
       }
@@ -7314,7 +7361,7 @@
       return {
         runId: decoded.runId, fenceShield: decoded.fenceShield, zones: decoded.zones.length,
         gravityFields: (decoded.gravityFields || []).length,
-        enemies: decoded.enemies.map(function (e) { return { id: e.id, type: e.type, voidStacks: e.voidStacks || 0, golden: !!e.golden, segIndex: e.segIndex || 0 }; }),
+        enemies: decoded.enemies.map(function (e) { return { id: e.id, type: e.type, voidStacks: e.voidStacks || 0, golden: !!e.golden, segIndex: e.segIndex || 0, s: e.s || 0 }; }),
         bullets: decoded.bullets.map(function (b) { return { bounce: !!b.bounce }; }),
         armorLives: decoded.armorLives, armorLivesMax: decoded.armorLivesMax,
         fenceInvuln: decoded.fenceInvuln, armorSaveUsed: decoded.armorSaveUsed,
