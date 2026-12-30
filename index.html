@@ -1078,7 +1078,7 @@
   var GRAVITY_CHANCE = [0, 0.06, 0.08, 0.10, 0.12, 0.15];    // 命中召喚重力場機率
   var GRAVITY_RADIUS = [0, 78, 86, 94, 102, 110];            // 重力場半徑
   var GRAVITY_PULL = [0, 55, 65, 75, 85, 95];                // 連續拉怪速度（距離/秒）
-  var BOUNCE_COUNT = [0, 1, 2, 3, 4, 5];                     // 彈射次數（撞牆與命中共用）
+  var BOUNCE_COUNT = [0, 1, 2, 3, 4, 5];                     // 彈跳基礎彈射次數（撞牆與命中共用；穿透次數另轉入，見 bounceCountFor）
   var BOUNCE_TOP_Y = 24;                                     // 局外 Lv.4 上邊界反彈牆
   function resonancePct(lv) { return RESONANCE_PCT[Math.max(0, Math.min(5, lv))] || 0; }
   function voidPerStack(lv) { return VOID_PER_STACK[Math.max(0, Math.min(5, lv))] || 0; }
@@ -1087,9 +1087,18 @@
     var lv = metaLvOf(owner, "gravity");
     return GRAVITY_CHANCE[Math.min(5, owner.gravityLv)] + lv * 0.005 + (lv >= META_MAX_LV ? 0.02 : 0);
   }
+  /* 穿透總次數：局內穿透層數 + 局外 Lv.12 的 +2（需已選穿透卡，與直射彈 pierceCount 同一算法）。 */
+  function pierceTotalFor(owner) {
+    if (!owner) return 0;
+    return (owner.pierce || 0) +
+      (owner.skillCounts && owner.skillCounts.pierce > 0 && hasMeta(owner, "pierce", 12) ? 2 : 0);
+  }
+  /* 彈射次數（v2026-12-30.5）：彈跳局內等級 + 穿透總次數（穿透轉彈射，含穿透局外 Lv.12 +2）
+     + 彈跳局外 Lv.12 的 +2，上限 5+5+2+2=14。彈跳彈本身仍不適用穿透、命中立刻彈射。 */
   function bounceCountFor(owner) {
     if (!owner || !(owner.bounceLv > 0)) return 0;
-    return BOUNCE_COUNT[Math.min(5, owner.bounceLv)] + (hasMeta(owner, "bounce", 12) ? 2 : 0);
+    return BOUNCE_COUNT[Math.min(5, owner.bounceLv)] + pierceTotalFor(owner) +
+      (hasMeta(owner, "bounce", 12) ? 2 : 0);
   }
 
   /* 技能：desc(p, S) 用該玩家目前數值產生說明；apply(p, S) 由房主執行。
@@ -1105,7 +1114,7 @@
       desc: function (p) { return "你同時直射的子彈 +1，平行往前（目前 " + p.projectiles + " 發）"; },
       apply: function (p) { p.projectiles += 1; } },
     { id: "pierce", name: "穿透彈頭", icon: "pierce", color: "#9fd8ff", weight: 7, max: 5,
-      desc: function (p) { return "你的子彈可多穿透 1 隻怪物（目前穿透 " + p.pierce + "）"; },
+      desc: function (p) { return "你的子彈可多穿透 1 隻怪物（目前穿透 " + p.pierce + "）；彈跳彈不適用穿透本身，但穿透次數會轉為彈射次數 +1"; },
       apply: function (p) { p.pierce += 1; } },
     { id: "boom", name: "爆炸彈頭", icon: "boom", color: "#ff7a59", weight: 7, max: 5, element: true, short: "命中範圍爆炸",
       desc: function (p) { return p.boomLv === 0 ? "你的子彈命中時爆炸，對周圍怪物造成範圍傷害" : "爆炸範圍與傷害提升（目前 Lv." + p.boomLv + "）"; },
@@ -1167,7 +1176,7 @@
       desc: function (p) { var lv = p.bounceLv + 1;
         return (hasMeta(p, "bounce", 8) ? "左右最外側各一發" : "靠牆側最外側一發") +
           "改為彈跳彈，自動瞄準近牆最低點發射：撞牆與命中怪物都消耗彈射次數，共用 " +
-          (BOUNCE_COUNT[lv] + (hasMeta(p, "bounce", 12) ? 2 : 0)) + " 次，命中左右反向彈射、不適用穿透，傷害不衰減" +
+          (BOUNCE_COUNT[lv] + pierceTotalFor(p) + (hasMeta(p, "bounce", 12) ? 2 : 0)) + " 次（穿透次數轉為彈射次數），命中左右反向彈射、不適用穿透本身，傷害不衰減" +
           (hasMeta(p, "bounce", 4) ? "；上下牆也可反彈" : "") +
           (p.bounceLv > 0 ? "（目前 Lv." + p.bounceLv + "）" : ""); },
       apply: function (p) { p.bounceLv += 1; } },
@@ -1355,7 +1364,7 @@
       rows: ["射速 +35%，約每秒 3.5 發", "再 +35%，約每秒 4.7 發", "再 +35%，約每秒 6.4 發", "再 +35%，約每秒 8.6 發", "再 +35%，約每秒 11.7 發"] },
     multi: { base: "同時平行直射的子彈 +1 發，覆蓋更寬的彈道，命中靠站位。",
       rows: ["同時射 2 發", "同時射 3 發", "同時射 4 發", "同時射 5 發", "同時射 6 發"] },
-    pierce: { base: "子彈命中後不消失，穿過敵人繼續往前打後面的怪物，每層多穿 1 隻。",
+    pierce: { base: "子彈命中後不消失，穿過敵人繼續往前打後面的怪物，每層多穿 1 隻。彈跳彈不適用穿透本身（命中立刻彈射），但穿透總次數（局內層數＋局外 Lv.12 的 +2）會全數轉為彈跳彈的彈射次數。",
       rows: ["可穿透 1 隻怪物", "可穿透 2 隻怪物", "可穿透 3 隻怪物", "可穿透 4 隻怪物", "可穿透 5 隻怪物"] },
     boom: { base: "子彈命中時在命中點爆炸，對周圍怪物造成範圍傷害（直接命中的怪物吃普攻全傷）。",
       rows: ["爆炸半徑約 68，範圍傷害為攻擊力 58%", "半徑約 84，範圍傷害 71%", "半徑約 100，範圍傷害 84%", "半徑約 116，範圍傷害 97%", "半徑約 132，範圍傷害 110%"] },
@@ -1401,8 +1410,8 @@
              "機率 10%，半徑約 94，拉速約 75/秒",
              "機率 12%，半徑約 102，拉速約 85/秒",
              "機率 15%，半徑約 110，拉速約 95/秒"] },
-    bounce: { base: "只有一發子彈適用：多重平行彈中靠牆側最外側那發改為彈跳彈，自動瞄準近牆最低點發射（站偏左打左牆最低點、偏右打右牆，角度隨站位自動計算），其他平行彈維持直射；只有一發時該發即彈跳彈。撞牆反彈與命中怪物彈射共用同一個彈射次數池，每次反彈消耗 1 次，次數用完後下一次撞牆或命中消失（命中傷害照算）。彈跳彈不適用穿透，命中怪物立刻左右反向彈射；傷害不衰減，每一擊全額。壽命 3 秒，同一隻怪物同一發只打一次。疾風額外彈不是彈跳彈。局外 Lv.4 解鎖上下牆反彈（上邊界與防線也變成反彈牆）；Lv.8 左右最外側各一發，分別瞄準左右牆最低點；Lv.12 彈射次數 +2。",
-      rows: ["彈跳彈可彈射 1 次（撞牆與命中共用次數）", "可彈射 2 次", "可彈射 3 次", "可彈射 4 次", "可彈射 5 次"] },
+    bounce: { base: "只有一發子彈適用：多重平行彈中靠牆側最外側那發改為彈跳彈，自動瞄準近牆最低點發射（站偏左打左牆最低點、偏右打右牆，角度隨站位自動計算），其他平行彈維持直射；只有一發時該發即彈跳彈。撞牆反彈與命中怪物彈射共用同一個彈射次數池，每次反彈消耗 1 次，次數用完後下一次撞牆或命中消失（命中傷害照算）。彈跳彈不適用穿透本身，命中怪物立刻左右反向彈射；但穿透總次數（局內穿透層數＋穿透局外 Lv.12 的 +2）會轉為彈射次數，彈射總次數＝彈跳等級＋穿透總次數＋彈跳局外 Lv.12 的 +2，上限 14 次。傷害不衰減，每一擊全額。壽命 3 秒，同一隻怪物同一發只打一次。疾風額外彈不是彈跳彈。局外 Lv.4 解鎖上下牆反彈（上邊界與防線也變成反彈牆）；Lv.8 左右最外側各一發，分別瞄準左右牆最低點；Lv.12 彈射次數 +2。",
+      rows: ["彈跳彈可彈射 1 次（撞牆與命中共用次數，另加穿透轉換次數）", "基礎可彈射 2 次（另加穿透轉換）", "基礎可彈射 3 次（另加穿透轉換）", "基礎可彈射 4 次（另加穿透轉換）", "基礎可彈射 5 次（另加穿透轉換，上限共 14 次）"] },
     crit: { base: "提升暴擊率，暴擊造成 2 倍傷害，暴擊率無上限、可超過 100%（初始暴擊率 5%；局外 Lv.4 初始 +15% 開局 20%、抽滿 5 張達 110%；局外 Lv.8 每 1% 暴擊率使暴擊傷害 +0.3% 乘算；局外 Lv.12 自己所有傷害都能暴擊）。",
       rows: ["暴擊率 +18%（5% → 23%）", "再 +18%（→ 41%）", "再 +18%（→ 59%）", "再 +18%（→ 77%）", "再 +18%（→ 95%，無上限）"] },
     repair: { base: "選到當下無視冷卻立刻修復一次，之後每 20 秒自動修復共享防線；未達局外 Lv.12 時滿血保持就緒、不浪費。局外 Lv.4 每次觸發額外獲得完整修復量 25% 護盾（不論實際補到多少生命，滿血溢出也照算）；Lv.8 防線生命低於 35% 時冷卻速度 2 倍；Lv.12 修復溢出全數轉護盾，生命滿也會繼續修復疊護盾，護盾無上限、可無限疊加。",
@@ -2401,7 +2410,7 @@
           '<div class="status-line" id="saveStatus"></div>' +
         "</div>" +
         '<div class="stack"><button class="big-btn" id="btnMetaBack" type="button">返回首頁</button></div>' +
-        '<div class="version-line" style="text-align:center">v2026-12-30.4 · 惡龍軌跡與退回</div>' +
+        '<div class="version-line" style="text-align:center">v2026-12-30.5 · 彈跳穿透轉次數</div>' +
       "</div>"
     );
     el.screen.scrollTop = oldScroll;
@@ -2860,7 +2869,7 @@
         '<div class="meta-group-title">成就</div>' +
         '<div class="ach-list">' + achHtml + "</div>" +
         '<div class="stack"><button class="big-btn" id="btnRecordsBack" type="button">返回首頁</button></div>' +
-        '<div class="version-line" style="text-align:center">v2026-12-30.4 · 惡龍軌跡與退回</div>' +
+        '<div class="version-line" style="text-align:center">v2026-12-30.5 · 彈跳穿透轉次數</div>' +
       "</div>"
     );
     $("btnRecordsBack").addEventListener("click", function () {
@@ -2921,7 +2930,7 @@
           '<div class="row"><span class="dot">🐉</span><span><b>惡龍討伐</b>：龍頭沒有血量打不死，沿回字形矩形螺旋路線推進（外圈→內圈→中央下衝）、定時暴衝；只有龍節有血量，越後面的節越硬、陸續進場。<b>龍頭嚴格沿軌跡移動；龍頭後的節死亡時，龍頭在 2 秒內沿軌跡退回節的位置；場上節全清時龍頭停衝停咬、退回尋找還沒進場的節</b>；金色經驗節血量 3 倍、經驗 10 倍，優先集火。龍頭到防線每 2 秒咬一口（普通 100／精英 300／噩夢 500），控制效果對龍只剩 20%。全部節打完勝利，通關錢錢普通 450／精英 788／噩夢 1350。</span></div>' +
           '<div class="row"><span class="dot">6</span><span><b>難度與無盡</b>：普通通關解鎖精英、精英通關解鎖噩夢，房主在大廳選難度。通關 10 波後可選<b>進入無盡</b>，第 11 波起怪物持續變強、每 4 波 Boss，看全隊能守到第幾波；無盡每守滿一波 +120 錢錢（依難度倍率），結束時一次結算。</span></div>' +
         "</div>" +
-        '<div class="version-line">v2026-12-30.4 · 惡龍軌跡與退回</div>' +
+        '<div class="version-line">v2026-12-30.5 · 彈跳穿透轉次數</div>' +
       "</div>"
     );
     Array.prototype.forEach.call(document.querySelectorAll("#equipGrid .equip-card"), function (card) {
@@ -4675,9 +4684,7 @@
   function projectileCount(p) {
     return p.projectiles + (p.skillCounts && p.skillCounts.multi >= 5 && hasMeta(p, "multi", 12) ? 1 : 0);
   }
-  function pierceCount(p) {
-    return p.pierce + (p.skillCounts && p.skillCounts.pierce > 0 && hasMeta(p, "pierce", 12) ? 2 : 0);
-  }
+  function pierceCount(p) { return pierceTotalFor(p); }
   function fireTurret(p, freeShot) {
     p.aim = -Math.PI / 2;
     if (!freeShot) {
@@ -5593,7 +5600,7 @@
       case "atk": return "攻擊力 " + Math.round(me.atk);
       case "rate": return "射速 " + (+me.fireRate).toFixed(1) + " 發/秒";
       case "multi": return "同時直射 " + me.projectiles + " 發";
-      case "pierce": return "可穿透 " + me.pierce + " 隻";
+      case "pierce": return "可穿透 " + pierceTotalFor(me) + " 隻" + (me.bounceLv > 0 ? "，彈跳彈射次數 +" + pierceTotalFor(me) : "");
       case "boom": return "半徑約 " + (52 + me.boomLv * 16) + "，範圍傷害 " + Math.round((0.45 + me.boomLv * 0.13) * metaFactor(me, "boom") * 100) + "% 攻擊力";
       case "frost": return "緩速 " + Math.round((1 - Math.max(0.38, 0.78 - me.frostLv * 0.09)) * 100) + "%，持續 " + ((1.1 + me.frostLv * 0.35) * metaFactor(me, "frost")).toFixed(1) + " 秒";
       case "chain": return "跳擊 " + (me.chainLv + (hasMeta(me, "chain", 12) ? 2 : 0)) + " 隻，每跳 " + Math.round((0.4 + me.chainLv * 0.1) * metaFactor(me, "chain") * 100) + "% 攻擊力";
@@ -5610,7 +5617,7 @@
         (snap ? "（約 +" + Math.round(snap.fenceMax * resonancePct(me.resonanceLv) * metaFactor(me, "resonance")) + "）" : "");
       case "void": return "每層全隊增傷 +" + metaPctText(voidPerStack(me.voidLv) * metaFactor(me, "void") * 100) + "%（滿層 +" + metaPctText(voidPerStack(me.voidLv) * metaFactor(me, "void") * 500) + "%）";
       case "gravity": return "召喚機率 " + metaPctText(gravityChance(me) * 100) + "%，半徑約 " + GRAVITY_RADIUS[me.gravityLv] + "，持續 " + (hasMeta(me, "gravity", 8) ? "3.5" : "2.5") + " 秒，全場至多 " + (hasMeta(me, "gravity", 8) ? 4 : 3) + " 個";
-      case "bounce": return "彈射 " + bounceCountFor(me) + " 次，撞牆與命中共用，傷害不衰減" + (hasMeta(me, "bounce", 4) ? "，上下牆可反彈" : "");
+      case "bounce": return "彈射 " + bounceCountFor(me) + " 次，撞牆與命中共用" + (pierceTotalFor(me) > 0 ? "（含穿透轉換 +" + pierceTotalFor(me) + "）" : "") + "，傷害不衰減" + (hasMeta(me, "bounce", 4) ? "，上下牆可反彈" : "");
       case "crit": return "暴擊率 " + Math.round(me.crit * 100) + "%，暴擊傷害 " + critDamageMul(me).toFixed(2).replace(/0$/, "") + " 倍";
       case "repair": {
         var rLv = me.repairLv || count, rCd = me.repairCd || 0;
