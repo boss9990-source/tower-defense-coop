@@ -1473,8 +1473,9 @@
   var ENDLESS_WAVE_REWARD = 120; // 無盡每守滿一波（依難度倍率）
   /* 惡龍討伐（v2026-12-30.2 獨立模式）：龍頭無血量打不死、子彈穿過不擋彈；
      只有節有血量，越後面的節越硬，陸續從畫面外進場；打爆一節龍頭退後一節距離；
-     定時暴衝，場上節全清但還有節未進場時暴衝冷卻縮短；龍頭到防線每 2 秒咬固定傷害；
-     控制抗性 80%（緩速/擊退/定身/拉力只剩 20%）。 */
+     龍頭沿回字形矩形螺旋路線推進（外圈→內圈→中央下衝防線），定時暴衝；
+     場上節全清但還有節未進場時，龍頭停衝停咬、沿來路後退追尋節；
+     龍頭到防線每 2 秒咬固定傷害；控制抗性 80%（緩速/擊退/定身/拉力只剩 20%）。 */
   var DRAGON_TOTALS = [60, 75, 90];        // 總節數（普通/精英/噩夢）
   var DRAGON_SPEEDS = [28, 34, 42];        // 龍頭推進速度 距離/秒
   var DRAGON_BITES = [100, 300, 500];      // 每 2 秒咬防線固定傷害
@@ -1482,6 +1483,18 @@
   var DRAGON_SEG_GAP = 36;                 // 節間距（也是打爆一節龍頭退後的距離）
   var DRAGON_HEAD_R = 30;
   var DRAGON_CONTROL_RESIST = 0.8;         // 控制抗性 80%，效果只剩 20%
+  var DRAGON_SEEK_SPEED = 260;             // 場上節全清時龍頭後退追尋節的速度（滑退）
+  /* 回字形矩形螺旋路線（v2026-12-30.3）：上方進場→外圈矩形（左行、下行、
+     右行、上行）→內圈矩形再繞一圈→中央直衝防線。轉角以轉向速率限制平滑。 */
+  var DRAGON_PATH = [
+    { x: 240, y: 90 },                    // 上方進場後先下行一小段
+    { x: 95, y: 90 }, { x: 95, y: 500 },  // 外圈：左行、下行
+    { x: 385, y: 500 }, { x: 385, y: 150 }, // 外圈：右行、上行
+    { x: 155, y: 150 }, { x: 155, y: 440 }, // 內圈：左行、下行
+    { x: 325, y: 440 }, { x: 325, y: 210 }, // 內圈：右行、上行
+    { x: 240, y: 210 },                   // 回到中央
+    { x: 240, y: FENCE_Y - DRAGON_HEAD_R } // 中央直衝防線
+  ];
   function sanitizeMode(v) { return v === "dragon" ? "dragon" : "normal"; }
   function dragonRewardBreakdown(won, killed, total, diffIdx) {
     var diff = sanitizeDifficulty(diffIdx);
@@ -2384,7 +2397,7 @@
           '<div class="status-line" id="saveStatus"></div>' +
         "</div>" +
         '<div class="stack"><button class="big-btn" id="btnMetaBack" type="button">返回首頁</button></div>' +
-        '<div class="version-line" style="text-align:center">v2026-12-30.2 · 惡龍討伐</div>' +
+        '<div class="version-line" style="text-align:center">v2026-12-30.3 · 惡龍龍頭後退追尋</div>' +
       "</div>"
     );
     el.screen.scrollTop = oldScroll;
@@ -2843,7 +2856,7 @@
         '<div class="meta-group-title">成就</div>' +
         '<div class="ach-list">' + achHtml + "</div>" +
         '<div class="stack"><button class="big-btn" id="btnRecordsBack" type="button">返回首頁</button></div>' +
-        '<div class="version-line" style="text-align:center">v2026-12-30.2 · 惡龍討伐</div>' +
+        '<div class="version-line" style="text-align:center">v2026-12-30.3 · 惡龍龍頭後退追尋</div>' +
       "</div>"
     );
     $("btnRecordsBack").addEventListener("click", function () {
@@ -2866,7 +2879,7 @@
         '<p class="sub">2 到 4 人各控一座砲台，共享一條防線。<br>守滿 10 波就勝利，每 4 波有 Boss 來襲，通關後還能挑戰無盡模式！</p>' +
         '<div class="equip-head"><span class="t">模式</span><span class="c">房主可在大廳再改</span></div>' +
         modeHtml("home") +
-        '<p class="equip-sub">惡龍討伐：龍頭打不死、沿不規則路線推進，打爆全部龍節勝利；打爆一節龍頭退後一節，金色經驗節優先集火。單人與聯機都能玩，裝備與局外強化沿用。</p>' +
+        '<p class="equip-sub">惡龍討伐：龍頭打不死、沿回字形螺旋路線推進，打爆全部龍節勝利；打爆一節龍頭退後一節，場上節全清時龍頭會退回尋找龍節，金色經驗節優先集火。單人與聯機都能玩，裝備與局外強化沿用。</p>' +
         '<div class="equip-head"><span class="t">難度（單人／開房預設）</span><span class="c">房主可在大廳再改</span></div>' +
         difficultyHtml("home") +
         '<p class="equip-sub">普通通關解鎖精英、精英通關解鎖噩夢；難度越高怪物越強、錢錢越多。加入朋友房間時不用解鎖，也能跟房主打高難度，通關一樣解鎖下一檔。</p>' +
@@ -2901,10 +2914,10 @@
           '<div class="row"><span class="dot">3</span><span>擊殺得<b>經驗</b>（多人時非擊殺者也獲得一半經驗，避免弱者沒體驗），每人獨立升等三選一技能：卡池是 8 張通用強化＋你裝備的 3 種屬性卡。不喜歡可按<b>洗牌</b>換一組（新三個不會跟上一組重複）；選技能只停自己的砲台，隊友繼續打。選過的技能會顯示在<b>右上角技能欄</b>，點圖示可看目前效果。</span></div>' +
           '<div class="row"><span class="dot">4</span><span>怪物碰到防線會攻擊<b>共享防線</b>，血量歸零全隊失敗。</span></div>' +
           '<div class="row"><span class="dot">5</span><span>每局依到達波數獲得<b>錢錢</b>，普通通關 800、精英 1400、噩夢 2400。用錢錢在「技能卡強化」把 21 張卡升到 Lv.15（首頁、大廳、結算畫面都能開）；每升 4 級解鎖特殊強化，任何卡升級也會增加普攻攻擊力。</span></div>' +
-          '<div class="row"><span class="dot">🐉</span><span><b>惡龍討伐</b>：龍頭沒有血量打不死，沿不規則路線蛇行推進、定時暴衝；只有龍節有血量，越後面的節越硬、陸續進場。<b>打爆一節，龍頭退後一節距離</b>；金色經驗節血量 3 倍、經驗 10 倍，優先集火。龍頭到防線每 2 秒咬一口（普通 100／精英 300／噩夢 500），控制效果對龍只剩 20%。全部節打完勝利，通關錢錢普通 450／精英 788／噩夢 1350。</span></div>' +
+          '<div class="row"><span class="dot">🐉</span><span><b>惡龍討伐</b>：龍頭沒有血量打不死，沿回字形矩形螺旋路線推進（外圈→內圈→中央下衝）、定時暴衝；只有龍節有血量，越後面的節越硬、陸續進場。<b>打爆一節，龍頭退後一節距離；場上節全清時龍頭停衝停咬、退回尋找還沒進場的節</b>；金色經驗節血量 3 倍、經驗 10 倍，優先集火。龍頭到防線每 2 秒咬一口（普通 100／精英 300／噩夢 500），控制效果對龍只剩 20%。全部節打完勝利，通關錢錢普通 450／精英 788／噩夢 1350。</span></div>' +
           '<div class="row"><span class="dot">6</span><span><b>難度與無盡</b>：普通通關解鎖精英、精英通關解鎖噩夢，房主在大廳選難度。通關 10 波後可選<b>進入無盡</b>，第 11 波起怪物持續變強、每 4 波 Boss，看全隊能守到第幾波；無盡每守滿一波 +120 錢錢（依難度倍率），結束時一次結算。</span></div>' +
         "</div>" +
-        '<div class="version-line">v2026-12-30.2 · 惡龍討伐</div>' +
+        '<div class="version-line">v2026-12-30.3 · 惡龍龍頭後退追尋</div>' +
       "</div>"
     );
     Array.prototype.forEach.call(document.querySelectorAll("#equipGrid .equip-card"), function (card) {
@@ -3436,7 +3449,8 @@
       p: s.phase, rid: s.runId || "", t: r1(s.time), w: s.wave, k: s.kills,
       md: sanitizeMode(s.mode),
       dg: s.dragon ? [Math.round(s.dragon.x), Math.round(s.dragon.y), r3(s.dragon.angle || 0),
-        s.dragon.surge ? 1 : 0, s.dragon.biting ? 1 : 0, s.dragon.killed || 0, s.dragon.total || 0] : null,
+        s.dragon.surge ? 1 : 0, s.dragon.biting ? 1 : 0, s.dragon.killed || 0, s.dragon.total || 0,
+        s.dragon.seeking ? 1 : 0] : null,
       d: sanitizeDifficulty(s.difficulty), e: s.endless ? 1 : 0, sp: sanitizeSpeed(s.speed),
       f: [Math.ceil(s.fenceHp), s.fenceMax, Math.ceil(s.fenceShield || 0),
         Math.max(0, Math.min(4, Math.floor(+s.armorLives || 0))),
@@ -3479,7 +3493,8 @@
       phase: c.p, runId: c.rid || "", time: c.t, wave: c.w, kills: c.k,
       mode: sanitizeMode(c.md),
       dragon: Array.isArray(c.dg) ? { x: c.dg[0], y: c.dg[1], angle: c.dg[2] || 0,
-        surge: !!c.dg[3], biting: !!c.dg[4], killed: c.dg[5] || 0, total: c.dg[6] || 0 } : null,
+        surge: !!c.dg[3], biting: !!c.dg[4], killed: c.dg[5] || 0, total: c.dg[6] || 0,
+        seeking: !!c.dg[7] } : null,
       difficulty: sanitizeDifficulty(c.d), endless: !!c.e, speed: sanitizeSpeed(c.sp),
       fenceHp: c.f[0], fenceMax: c.f[1], fenceShield: c.f[2] || 0,
       armorLives: Math.max(0, Math.min(4, Math.floor(+c.f[3] || 0))),
@@ -4767,7 +4782,7 @@
   }
 
   /* ================= 惡龍討伐 =================
-     龍頭沿不規則路線推進並留下軌跡，節沿軌跡跟隨（間距 36），
+     龍頭沿回字形矩形螺旋路線推進並留下軌跡，節沿軌跡跟隨（間距 36），
      軌跡不夠長的節還在畫面外未進場；打爆一節龍頭沿來路快速退後 36，
      節留缺口、後面節不補位。節是一般怪物單位（isDragonSeg），
      進場後才加入 S.enemies 吃所有技能；龍頭不在 enemies 內，子彈穿過不擋彈。 */
@@ -4795,10 +4810,11 @@
       });
     }
     sim.dragon = {
-      x: W / 2, y: -40, angle: 0, dirTimer: rand(2.5, 4),
+      x: W / 2, y: -40, angle: 0, dirTimer: rand(2.5, 4), wpIndex: 0,
       total: total, killed: 0, segments: segments,
       trail: [{ x: W / 2, y: -40, cum: 0 }],
       surgeCd: 20, surgeLeft: 0, biteCd: 0, biting: false, retreatLeft: 0, feed: 0,
+      seeking: false, seekHoldSeg: 0,
       speed: DRAGON_SPEEDS[diff], bite: DRAGON_BITES[diff]
     };
     return sim.dragon;
@@ -4845,29 +4861,104 @@
     });
     return factor;
   }
-  function dragonPickDirection(d) {
-    d.dirTimer = rand(2.5, 4);
-    var roll = Math.random();
-    if (roll < 0.15 && d.y > 150) {
-      d.angle = Math.PI + rand(-0.9, 0.9); // 偶爾往上躲
-    } else {
-      d.angle = rand(-1.15, 1.15); // 整體趨勢往防線，橫移/斜走不規則
+  function dragonNextAlive(d) {
+    for (var i = 0; i < d.segments.length; i++) {
+      if (!d.segments[i].dead) return d.segments[i];
     }
-    if (d.x < LANE_L + 90 && Math.sin(d.angle) < 0) d.angle = Math.abs(d.angle) * (Math.cos(d.angle) < 0 ? -1 : 1);
-    if (d.x > LANE_R - 90 && Math.sin(d.angle) > 0) d.angle = -Math.abs(d.angle) * (Math.cos(d.angle) < 0 ? -1 : 1);
+    return null;
+  }
+  function dragonNextSegDist(d) {
+    // 下一節沿軌跡距龍頭的距離（與 syncDragonSegments 的 dist 公式一致）
+    var rank = 0;
+    for (var i = 0; i < d.segments.length; i++) {
+      var e = d.segments[i];
+      if (e.dead) continue;
+      rank++;
+      return Math.max(rank * DRAGON_SEG_GAP, e.segIndex * DRAGON_SEG_GAP - (d.feed || 0));
+    }
+    return Infinity;
+  }
+  function dragonSeekingNeeded(d) {
+    // 場上已進場節全打完、但還有節未進場：龍頭後退追尋節（開局未打掉任何節不算）
+    if (d.killed <= 0 || d.killed >= d.total) return false;
+    if (dragonEnteredAlive(d).length > 0) return false;
+    var next = dragonNextAlive(d);
+    if (!next || next.entered) return false;
+    if (next.segIndex === d.seekHoldSeg) return false; // 已退到該節身後，等牠跟著進場
+    return true;
+  }
+  function dragonNearestWaypointIndex(d) {
+    // 後退追尋結束後，依目前位置找回螺旋路線的下一個轉角，避免切西瓜
+    var pts = [{ x: W / 2, y: -40 }].concat(DRAGON_PATH);
+    var best = Infinity, bestIdx = DRAGON_PATH.length - 1;
+    for (var i = 0; i < pts.length - 1; i++) {
+      var a = pts[i], b = pts[i + 1];
+      var vx = b.x - a.x, vy = b.y - a.y;
+      var len2 = vx * vx + vy * vy || 1;
+      var t = clamp(((d.x - a.x) * vx + (d.y - a.y) * vy) / len2, 0, 1);
+      var px = a.x + vx * t, py = a.y + vy * t;
+      var dd = dist2(d.x, d.y, px, py);
+      if (dd < best) { best = dd; bestIdx = i; } // pts[i+1] 即 DRAGON_PATH[i]
+    }
+    return clamp(bestIdx, 0, DRAGON_PATH.length - 1);
+  }
+  function dragonSteerToWaypoint(d, dt) {
+    // 朝目前轉角點轉向（轉向速率限制，矩形轉角平滑不瞬間折角）
+    var wp = DRAGON_PATH[clamp(d.wpIndex || 0, 0, DRAGON_PATH.length - 1)];
+    var desired = Math.atan2(wp.x - d.x, wp.y - d.y);
+    var diff = desired - d.angle;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    var maxTurn = 2.4 * dt;
+    d.angle += clamp(diff, -maxTurn, maxTurn);
+    if (d.wpIndex < DRAGON_PATH.length - 1 &&
+        dist2(d.x, d.y, wp.x, wp.y) < 46 * 46) d.wpIndex++;
   }
   function updateDragon(dt) {
     var d = S.dragon;
     if (!d) return;
-    syncDragonSegments(d); // 先同步進場狀態，暴衝全清判定才準
-    // 暴衝：每 20 秒暴衝 3 秒 2 倍速；場上節全清時冷卻縮短為 5 秒
+    syncDragonSegments(d); // 先同步進場狀態，全清判定才準
+    if (d.seekHoldSeg) {
+      var hold = null;
+      d.segments.forEach(function (e) { if (e.segIndex === d.seekHoldSeg) hold = e; });
+      if (!hold || hold.dead || hold.entered) d.seekHoldSeg = 0;
+    }
+    // 場上節全打完但還有節未進場：停衝停咬，沿來路後退追尋節（v2026-12-30.3）
+    if (dragonSeekingNeeded(d)) {
+      if (!d.seeking) {
+        pushFx({ k: "floater", x: clamp(d.x, 80, W - 80), y: Math.max(40, d.y - 44),
+          text: "龍頭退回尋找龍節！", color: "#7dd3fc", size: 17 });
+      }
+      d.seeking = true;
+      d.surgeLeft = 0;
+      d.biting = false;
+      d.biteCd = 2;
+      d.retreatLeft = 0;
+      var seekStep = DRAGON_SEEK_SPEED * dt;
+      var ox = d.x, oy = d.y;
+      dragonRetreatStep(d, seekStep); // 沿歷史軌跡（螺旋來路）滑退
+      d.feed = (d.feed || 0) + seekStep; // 未進場節留在原地，龍頭退回去接牠
+      if (Math.abs(d.x - ox) + Math.abs(d.y - oy) > 0.01) {
+        d.angle = Math.atan2(d.x - ox, d.y - oy);
+      }
+      syncDragonSegments(d);
+      var next = dragonNextAlive(d);
+      if (next && (next.entered || dragonNextSegDist(d) <= DRAGON_SEG_GAP + 1)) {
+        d.seeking = false;
+        if (!next.entered) d.seekHoldSeg = next.segIndex;
+        d.wpIndex = dragonNearestWaypointIndex(d);
+        d.dirTimer = 0;
+      }
+      return;
+    }
+    d.seeking = false;
+    // 暴衝：每 20 秒暴衝 3 秒 2 倍速；只在場上有節時計時/觸發
     if (d.surgeLeft > 0) d.surgeLeft = Math.max(0, d.surgeLeft - dt);
-    else {
+    else if (dragonEnteredAlive(d).length > 0) {
       d.surgeCd -= dt;
-      if (dragonAllClear(d)) d.surgeCd = Math.min(d.surgeCd, 5);
       if (d.surgeCd <= 0) {
         d.surgeLeft = 3;
-        d.surgeCd = dragonAllClear(d) ? 5 : 20;
+        d.surgeCd = 20;
         pushFx({ k: "floater", x: clamp(d.x, 70, W - 70), y: Math.max(36, d.y - 44),
           text: "惡龍暴衝！", color: "#ff6b4a", size: 19 });
         pushFx({ k: "ring", x: d.x, y: Math.max(30, d.y), maxR: 64, color: "#ff6b4a" });
@@ -4897,14 +4988,13 @@
       }
     } else {
       d.biting = false;
-      d.dirTimer -= dt;
-      if (d.dirTimer <= 0) dragonPickDirection(d);
+      dragonSteerToWaypoint(d, dt); // 沿回字形矩形螺旋路線推進
       var speed = d.speed * (d.surgeLeft > 0 ? 2 : 1) * dragonSlowFactor(d) * (stunned ? 0 : 1);
       d.x += Math.sin(d.angle) * speed * dt;
       d.y += Math.cos(d.angle) * speed * dt;
-      if (d.x < LANE_L + DRAGON_HEAD_R) { d.x = LANE_L + DRAGON_HEAD_R; d.angle = Math.abs(d.angle); }
-      if (d.x > LANE_R - DRAGON_HEAD_R) { d.x = LANE_R - DRAGON_HEAD_R; d.angle = -Math.abs(d.angle); }
-      if (d.y < -70) { d.y = -70; d.angle = rand(-0.7, 0.7); }
+      if (d.x < LANE_L + DRAGON_HEAD_R) d.x = LANE_L + DRAGON_HEAD_R;
+      if (d.x > LANE_R - DRAGON_HEAD_R) d.x = LANE_R - DRAGON_HEAD_R;
+      if (d.y < -70) d.y = -70;
       if (d.y > FENCE_Y - DRAGON_HEAD_R) { d.y = FENCE_Y - DRAGON_HEAD_R; d.biteCd = Math.min(d.biteCd || 0.8, 0.8); }
       var last = d.trail[d.trail.length - 1];
       var moved = Math.sqrt(dist2(d.x, d.y, last.x, last.y));
@@ -5279,7 +5369,7 @@
       mode: sanitizeMode(S.mode),
       dragon: S.dragon ? { x: Math.round(S.dragon.x), y: Math.round(S.dragon.y),
         angle: Math.round((S.dragon.angle || 0) * 100) / 100,
-        surge: S.dragon.surgeLeft > 0, biting: !!S.dragon.biting,
+        surge: S.dragon.surgeLeft > 0, biting: !!S.dragon.biting, seeking: !!S.dragon.seeking,
         killed: S.dragon.killed, total: S.dragon.total } : null,
       difficulty: S.difficulty, endless: !!S.endless, speed: gameSpeed,
       fenceHp: Math.ceil(S.fenceHp), fenceMax: S.fenceMax, fenceShield: Math.ceil(S.fenceShield || 0),
@@ -7016,7 +7106,8 @@
       return { x: Math.round(d.x * 10) / 10, y: Math.round(d.y * 10) / 10, angle: d.angle,
         total: d.total, killed: d.killed, surgeCd: Math.round(d.surgeCd * 100) / 100,
         surgeLeft: Math.round(d.surgeLeft * 100) / 100, biteCd: Math.round(d.biteCd * 100) / 100,
-        biting: !!d.biting, retreatLeft: Math.round(d.retreatLeft * 10) / 10,
+        biting: !!d.biting, seeking: !!d.seeking, wpIndex: d.wpIndex || 0,
+        feed: Math.round((d.feed || 0) * 10) / 10, retreatLeft: Math.round(d.retreatLeft * 10) / 10,
         speed: d.speed, bite: d.bite, slowFactor: dragonSlowFactor(d),
         trailLength: Math.round(dragonTrailLength(d)),
         enteredAlive: dragonEnteredAlive(d).length, allClear: dragonAllClear(d),
@@ -7029,7 +7120,7 @@
     dragonTune: function (props) {
       if (!S || !S.dragon || !props) return null;
       var d = S.dragon;
-      ["x", "y", "angle", "dirTimer", "surgeCd", "surgeLeft", "biteCd", "retreatLeft"].forEach(function (k) {
+      ["x", "y", "angle", "dirTimer", "surgeCd", "surgeLeft", "biteCd", "retreatLeft", "wpIndex", "feed"].forEach(function (k) {
         if (typeof props[k] === "number") d[k] = props[k];
       });
       if (typeof props.trailLength === "number") {
