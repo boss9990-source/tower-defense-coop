@@ -2411,7 +2411,7 @@
           '<div class="status-line" id="saveStatus"></div>' +
         "</div>" +
         '<div class="stack"><button class="big-btn" id="btnMetaBack" type="button">返回首頁</button></div>' +
-        '<div class="version-line" style="text-align:center">v2026-12-30.7 · 惡龍節血量提升</div>' +
+        '<div class="version-line" style="text-align:center">v2026-12-31.1 · 惡龍經驗調整</div>' +
       "</div>"
     );
     el.screen.scrollTop = oldScroll;
@@ -2870,7 +2870,7 @@
         '<div class="meta-group-title">成就</div>' +
         '<div class="ach-list">' + achHtml + "</div>" +
         '<div class="stack"><button class="big-btn" id="btnRecordsBack" type="button">返回首頁</button></div>' +
-        '<div class="version-line" style="text-align:center">v2026-12-30.7 · 惡龍節血量提升</div>' +
+        '<div class="version-line" style="text-align:center">v2026-12-31.1 · 惡龍經驗調整</div>' +
       "</div>"
     );
     $("btnRecordsBack").addEventListener("click", function () {
@@ -2931,7 +2931,7 @@
           '<div class="row"><span class="dot">🐉</span><span><b>惡龍討伐</b>：龍頭沒有血量打不死，沿回字形矩形螺旋路線推進（外圈→內圈→中央下衝）、定時暴衝；只有龍節有血量，越後面的節越硬、陸續進場。<b>龍頭嚴格沿軌跡移動；任一節死亡造成缺口時，缺口前方的節與龍頭在 2 秒內沿軌跡後退一節距離補滿缺口；場上節全清時龍頭停衝停咬、退回尋找還沒進場的節</b>；金色經驗節血量 3 倍、經驗 10 倍，優先集火。龍頭到防線每 2 秒咬一口（普通 100／精英 300／噩夢 500），控制效果對龍只剩 20%。全部節打完勝利，通關錢錢普通 450／精英 788／噩夢 1350。</span></div>' +
           '<div class="row"><span class="dot">6</span><span><b>難度與無盡</b>：普通通關解鎖精英、精英通關解鎖噩夢，房主在大廳選難度。通關 10 波後可選<b>進入無盡</b>，第 11 波起怪物持續變強、每 4 波 Boss，看全隊能守到第幾波；無盡每守滿一波 +120 錢錢（依難度倍率），結束時一次結算。</span></div>' +
         "</div>" +
-        '<div class="version-line">v2026-12-30.7 · 惡龍節血量提升</div>' +
+        '<div class="version-line">v2026-12-31.1 · 惡龍經驗調整</div>' +
       "</div>"
     );
     Array.prototype.forEach.call(document.querySelectorAll("#equipGrid .equip-card"), function (card) {
@@ -4897,7 +4897,7 @@
       segments.push({
         id: sim.nextId++, type: "dragonseg", isDragonSeg: true, segIndex: i, golden: golden,
         s: segS, x: pos.x, y: pos.y, r: golden ? 19 : 17,
-        hp: hp, maxHp: hp, speed: 0, xp: golden ? 70 : 7, dmg: 0,
+        hp: hp, maxHp: hp, speed: 0, xp: golden ? 40 : 4, dmg: 0,
         atkCd: 0, flash: 0, slowUntil: 0, slowLv: 0,
         burnUntil: 0, burnDps: 0, burnOwner: 0, burnAcc: 0, burnStacks: 0, burnMax: 0,
         poisonStacks: 0, poisonMax: 0, poisonUntil: 0, poisonPct: 0,
